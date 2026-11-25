@@ -112,3 +112,94 @@ def export_for_browser(out_dir, lat, lon, prof, res, params: ScoreParams = DEFAU
     (out / "meta.json").write_text(json.dumps(meta))
     publish_frontend(out)
     return meta
+
+
+def export_routes(out_dir, station_lat, station_lon, parts, start_sec: float, end_sec: float, tile_deg: float = 0.05, detour: float = 1.3,
+                  simplify_m: float = 8.0) -> dict:
+    """Route data of the map editor (frontend/edit.js): which routes serve each station and their departures, so the browser can change a route
+    (speed, headway, mode, deleted) and rebuild the profiles of the stations it serves exactly as `profiles.feed_candidates` + `select` do.
+
+    writes   routes/routes.json      window, detour factor, the routes (id, name, colours, mode, stations) and the departure tiles (per tile its
+                                     stations and their offsets)
+             routes/lines.json       GeoJSON of the routes' main shapes (property r = route index), simplified
+             routes/dep_<tile>.bin   per tile (n departures, sorted by station, route, direction, time): float32 dist_m[n], float32 time_s[n],
+                                     uint16 t[n] (s after the window start), uint16 route[n], uint8 sector[n], uint8 rank[n] (0 bus 1 tram 2 rail),
+                                     uint8 part[n] (the parent station of a feed group it belongs to: the server builds the candidates of each
+                                     part on its own and pools them at a station several parts share)
+
+    Args:
+        out_dir: The area's browser folder (the one of :func:`export_for_browser`).
+        station_lat: Latitudes of the exported stations (the station keys of `profiles.select`).
+        station_lon: Their longitudes.
+        parts: ``profiles.state_candidates(routes_sink=...)`` items: ``(departures, routes, shapes)``.
+        start_sec: Start of the scoring window (s after midnight).
+        end_sec: Its end.
+        tile_deg: Tile size of the departure files (degrees).
+        detour: Street distance / straight distance of the area (new stations of the editor use it).
+        simplify_m: Simplification tolerance of the route lines (m).
+
+    Returns:
+        Counts of what was written.
+    """
+    import geopandas as gpd
+    import pandas as pd
+
+    out = Path(out_dir) / "routes"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    # station keys rounded as profiles.select rounds them (numpy; Python's round() merges stations a rounding step apart)
+    key = {k: i for i, k in enumerate(zip(np.round(np.asarray(station_lat, float), 6), np.round(np.asarray(station_lon, float), 6)))}
+    deps = pd.concat([p[0] for p in parts], ignore_index=True) if parts else pd.DataFrame()
+    routes = pd.concat([p[1] for p in parts], ignore_index=True).drop_duplicates("route_id") if parts else pd.DataFrame()
+    shapes = pd.concat([p[2] for p in parts if len(p[2])], ignore_index=True) if any(len(p[2]) for p in parts) else pd.DataFrame()
+    if deps.empty:
+        (out / "routes.json").write_text(json.dumps({"routes": [], "tiles": {}}))
+        return {"routes": 0, "departures": 0}
+    deps["station"] = [key.get(k, -1) for k in zip(np.round(deps.station_lat.to_numpy(float), 6), np.round(deps.station_lon.to_numpy(float), 6))]
+    deps = deps[deps.station >= 0]
+    ridx = {r: i for i, r in enumerate(routes.route_id)}
+    deps["route"] = deps.route_id.map(ridx)
+    deps = deps[deps.route.notna()].astype({"route": np.int64})
+    src = deps["parent_station"].astype(str) if "parent_station" in deps.columns else deps["route_id"].astype(str).str.split(":").str[0]
+    deps["part"] = (pd.Series(list(zip(deps["station"], src))).groupby(deps["station"].to_numpy()).transform(lambda x: pd.factorize(x)[0])
+                    .to_numpy().clip(0, 255).astype(np.uint8))
+    deps["t"] = np.clip(np.round(deps.departure_time.to_numpy(float) - start_sec), 0, 65535).astype(np.uint16)
+    deps = deps.sort_values(["station", "route", "sector", "t"], kind="stable")
+    lat = np.asarray(station_lat, float); lon = np.asarray(station_lon, float)
+    deps["tile"] = [f"{int(np.floor(lon[s] / tile_deg))}_{int(np.floor(lat[s] / tile_deg))}" for s in deps.station.to_numpy()]
+    tiles = {}
+    for tk, g in deps.groupby("tile", sort=True):
+        st = g.station.to_numpy()
+        bounds = np.flatnonzero(np.r_[True, st[1:] != st[:-1], True])
+        n = len(g)
+        buf = b"".join([g.dist_m.to_numpy(np.float32).tobytes(), g.time_s.to_numpy(np.float32).tobytes(), g.t.to_numpy(np.uint16).tobytes(),
+                        g.route.to_numpy(np.uint16).tobytes(), g.sector.to_numpy(np.uint8).tobytes(), g["rank"].to_numpy(np.uint8).tobytes(),
+                        g.part.to_numpy(np.uint8).tobytes()])
+        (out / f"dep_{tk}.bin").write_bytes(buf)
+        tiles[tk] = {"n": int(n), "s": st[bounds[:-1]].tolist(), "o": bounds.tolist()}
+    served = deps.groupby("route").station.agg(lambda x: sorted(set(x.tolist())))
+    rl = []
+    for i, r in routes.reset_index(drop=True).iterrows():
+        col = str(r.get("route_color") or "").strip().lstrip("#")
+        txt = str(r.get("route_text_color") or "").strip().lstrip("#")
+        rl.append({"id": str(r.route_id), "name": str(r.get("route_short_name") or "").strip(), "long": str(r.get("route_long_name") or "").strip(),
+                   "color": ("#" + col) if len(col) == 6 else "", "text": ("#" + txt) if len(txt) == 6 else "", "mode": int(r["mode"]),
+                   "st": served.get(i, [])})
+    feats = []
+    if len(shapes):
+        g = gpd.GeoDataFrame(shapes, geometry="geometry", crs=4326)
+        g = g[g.route_id.isin(ridx)]
+        utm = g.estimate_utm_crs()
+        g = g.to_crs(utm)
+        g["geometry"] = g.geometry.simplify(simplify_m)
+        g = g.to_crs(4326)
+        for rid, geom in zip(g.route_id, g.geometry):
+            if geom is None or geom.is_empty:
+                continue
+            feats.append({"type": "Feature", "properties": {"r": ridx[rid]},
+                          "geometry": {"type": "LineString", "coordinates": [[round(x, 5), round(y, 5)] for x, y in geom.coords]}})
+    (out / "lines.json").write_text(json.dumps({"type": "FeatureCollection", "features": feats}, separators=(",", ":")))
+    (out / "routes.json").write_text(json.dumps({"window": [float(start_sec), float(end_sec)], "tile_deg": tile_deg, "detour": float(detour),
+                                                 "routes": rl, "tiles": tiles}, separators=(",", ":")))
+    return {"routes": len(rl), "departures": int(len(deps)), "tiles": len(tiles), "lines": len(feats)}

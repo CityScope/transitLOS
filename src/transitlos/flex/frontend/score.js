@@ -79,6 +79,38 @@
     }
     return outLos;
   }
+  /* cellScores on some cells only (Int32Array `cells`): the map editor rescores the cells of the stations it changed */
+  function cellScoresAt(S, cellStation, cellDist, cells, K, P, np, mode, ss, outLos) {
+    const p = S.p, t0 = p.t0_base, kq = p.k, pp = p.p_shape, tp = S.tp;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      let best = 0;
+      for (let k = 0; k < K; k++) {
+        const s = cellStation[c * K + k];
+        if (s < 0) continue;
+        const t = cellDist[c * K + k] / S.ws / 60, base = s * P, cnt = np[s];
+        for (let j = 0; j < cnt; j++) {
+          const q = ss[base + j];
+          let val = q;
+          if (t > tp) {
+            const u = (t - tp) / (t0[mode[base + j]] * (1 + kq * q));
+            val = q * (S.tw ? tab(S.tw, u) : Math.pow(1 + u, -pp));
+          }
+          if (val > best) best = val;
+        }
+      }
+      outLos[c] = best * 100;
+    }
+    return outLos;
+  }
+  /* value (0-1) of one station profile of stop score q and mode `mode` at walking distance `dist` (m): the inner step of cellScores (the map
+   * editor scores the cells of its new stations with it) */
+  function walkValue(S, dist, mode, q) {
+    const p = S.p, t = dist / S.ws / 60;
+    if (t <= S.tp) return q;
+    const u = (t - S.tp) / (p.t0_base[mode] * (1 + p.k * q));
+    return q * (S.tw ? tab(S.tw, u) : Math.pow(1 + u, -p.p_shape));
+  }
   /* Catchment: the sum of the census counts (counts[nc*ncol]) of the cells each station WINS (the station of the winning slot of the cell).
    * totals[S*ncol] and won[S] (number of cells won) are filled; cells without a station are not attributed. */
   function catchment(cellStation, slot, nc, K, counts, ncol, S, totals, won) {
@@ -91,5 +123,5 @@
       for (let j = 0; j < ncol; j++) totals[s * ncol + j] += counts[c * ncol + j];
     }
   }
-  root.FlexScore = { prepare, stopScores, cellScores, catchment };
+  root.FlexScore = { prepare, stopScores, cellScores, cellScoresAt, catchment, walkValue };
 })(typeof window !== 'undefined' ? window : globalThis);
