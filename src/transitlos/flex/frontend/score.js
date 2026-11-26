@@ -26,7 +26,14 @@
       wsum: p.w_mode + p.w_speed + p.w_headway,
       th: prep(p.headway_curve), tv: prep(p.speed_curve), tw: prep(p.walk_curve),
       ws: p.walk_speed, tp: p.plateau_m / p.walk_speed / 60,
+      ot: p.out_transform && p.out_transform.kind === 'log1p' ? { eps: p.out_transform.eps, ref: p.out_transform.ref } : null,
     };
+  }
+  /* the optional last step on a cell value v (0-1): params.out_transform {kind:'log1p', eps, ref} shows min(1, log(1 + v/eps)/ref) (the city science score) */
+  function outValue(S, v) {
+    if (!S.ot) return v;
+    const r = Math.log1p(v / S.ot.eps) / S.ot.ref;
+    return r > 1 ? 1 : r;
   }
   function stopScores(S, mode, h, v, n, out) {
     const p = S.p;
@@ -75,7 +82,7 @@
           if (val > best) { best = val; bs = k; }
         }
       }
-      outLos[c] = best * 100; if (outSlot) outSlot[c] = bs;
+      outLos[c] = outValue(S, best) * 100; if (outSlot) outSlot[c] = bs;
     }
     return outLos;
   }
@@ -99,7 +106,7 @@
           if (val > best) best = val;
         }
       }
-      outLos[c] = best * 100;
+      outLos[c] = outValue(S, best) * 100;
     }
     return outLos;
   }
@@ -123,5 +130,5 @@
       for (let j = 0; j < ncol; j++) totals[s * ncol + j] += counts[c * ncol + j];
     }
   }
-  root.FlexScore = { prepare, stopScores, cellScores, cellScoresAt, catchment, walkValue };
+  root.FlexScore = { prepare, stopScores, cellScores, cellScoresAt, catchment, walkValue, outValue };
 })(typeof window !== 'undefined' ? window : globalThis);

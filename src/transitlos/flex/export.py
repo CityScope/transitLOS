@@ -44,7 +44,7 @@ def publish_frontend(out) -> None:
         out: Output folder of the map.
     """
     out = Path(out)
-    for f in ("score.js", "editor.js", "glmap.js", "fit.js"):
+    for f in ("score.js", "editor.js", "glmap.js", "fit.js", "scenarios.js"):
         shutil.copy(FRONTEND / f, out / f)
     from transitlos.map.buildstamp import write_stamped
     import hashlib, re

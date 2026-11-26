@@ -394,7 +394,7 @@
       for (let i = 0; i < x.length; i += 3) {
         const c = x[i], s = x[i + 1], d = x[i + 2], b = s * P;
         let best = los[c] / 100;
-        for (let j = 0; j < D.np[s]; j++) { const v = FlexScore.walkValue(S, d, D.md[b + j], D.ss[b + j]); if (v > best) best = v; }
+        for (let j = 0; j < D.np[s]; j++) { const v = FlexScore.outValue(S, FlexScore.walkValue(S, d, D.md[b + j], D.ss[b + j])); if (v > best) best = v; }
         los[c] = best * 100;
       }
     };

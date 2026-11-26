@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import asdict, dataclass, field, replace
-from typing import Callable, Sequence, Tuple
+from typing import Callable, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -134,6 +134,10 @@ class ScoreParams:
     headway_curve: Curve = DEFAULT_CURVE
     speed_curve: Curve = DEFAULT_CURVE
     walk_curve: Curve = DEFAULT_CURVE
+    #: optional last step on a cell's value v (0 to 1): ``{"kind": "log1p", "eps": e, "ref": r}`` shows min(1, log(1 + v / e) / r) instead of v
+    #: (the score of the city science fits: the log of the best value, scaled so that the 95th percentile of the cells is 1). Applied by the
+    #: browser's score.js; the numpy and C functions here ignore it (their cell values are v).
+    out_transform: Optional[dict] = None
 
     def with_(self, **kw) -> "ScoreParams":
         """A copy with some fields changed.
