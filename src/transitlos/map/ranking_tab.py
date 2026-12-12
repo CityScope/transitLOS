@@ -25,7 +25,7 @@ UNAVAILABLE = {"us": [], "spain": []}
 _WEIGHT_HINTS = ("jobs", "workplace")
 
 
-def _wstats(v, w, idx, n):
+def _wstats(v, w, idx: int, n):
     """Per-group weighted mean and weighted median of v (weights w) for group index idx in [0, n)."""
     m = (idx >= 0) & np.isfinite(v) & np.isfinite(w) & (w > 0)
     v, w, idx = v[m], w[m], idx[m]
@@ -236,7 +236,7 @@ def _transit_of(items, min_cover: float = 1.0):
     return (round(num / den, 4), num, den) if den > 0 else None
 
 
-def _set_share(row, agg):
+def _set_share(row, agg) -> None:
     if agg:
         row["transit_share"], row["transit_num"], row["transit_den"] = agg
 
@@ -255,7 +255,7 @@ def _attach_transit_shares(out: Dict[str, List[dict]], chunk_dir: str, states) -
     us = any(st["name"] == "Alabama" for st in states)
     counts: Dict[str, Dict[str, tuple]] = {}
     if us:
-        def read(f, lvl):
+        def read(f, lvl) -> None:
             try:
                 d = pd.read_parquet(f, columns=["GEOID", "publicTransportCommuters", "acs5_workers"])
             except Exception:  # noqa: BLE001
@@ -300,12 +300,45 @@ def _attach_transit_shares(out: Dict[str, List[dict]], chunk_dir: str, states) -
             _set_share(r, _transit_of([c for c in out.get("county", []) if c.get("state") == r.get("state")]))
 
 
-def build_ranking_table(chunk_dir: str) -> str:
+def _money_factors(country: Optional[str]) -> Optional[dict]:
+    """Multipliers from million USD at PPP (the unit of the costs) to the three moneys of the page: ``real`` (market USD: the price level), ``price`` (1) and ``income``
+    (mean yearly incomes per million: 1e6 over the income), for the study's country; None when it is unknown."""
+    if not country:
+        return None
+    from ..costs import params as P
+
+    c = {"us": "US", "spain": "ES"}.get(country.lower(), country)
+    inc = P.mean_income(c)
+    return {"real": P.price_level(c), "price": 1.0, "income": (1e6 / inc) if inc == inc and inc > 0 else None}
+
+
+def _attach_class_histograms(rows: List[dict], d: dict, idx, n: int, los) -> None:
+    """For the units with a network cost, the residents ``W`` and the sum of residents x level of service ``S`` by density class and 5-point band of the score
+    (5 x 20 numbers each, class-major): the page sums them for any goals, exactly when a goal is a multiple of 5 (``transitlos.goals``)."""
+    from ..goals import NO_GOAL, classify
+
+    if "urbanization_smod" not in d or not any(r.get("cap") for r in rows):
+        return
+    cls = classify(np.nan_to_num(np.asarray(d["urbanization_smod"], dtype=float), nan=0.0).astype(int)).astype(int)
+    pop = np.nan_to_num(np.asarray(d["population"], dtype=float), nan=0.0)
+    band = np.clip(np.floor(np.nan_to_num(los) / 5.0), 0, 19).astype(int)
+    ok = (idx >= 0) & (idx < n) & (cls != NO_GOAL)
+    key = idx[ok] * 100 + cls[ok] * 20 + band[ok]
+    W = np.bincount(key, weights=pop[ok], minlength=n * 100)
+    S = np.bincount(key, weights=(pop * np.nan_to_num(los))[ok], minlength=n * 100)
+    for r in rows:
+        i = r["i"]
+        if r.get("cap") and i < n:
+            r["W"], r["S"] = np.rint(W[i * 100:(i + 1) * 100]).astype(int).tolist(), np.rint(S[i * 100:(i + 1) * 100]).astype(int).tolist()
+
+
+def build_ranking_table(chunk_dir: str, country: Optional[str] = None) -> str:
     """``ranking.json``: score and weights of every state, county and place from the stats chunks (and
     ``ranking_top.json``).
 
     Args:
         chunk_dir: Stats chunk folder (with ``index.json``).
+        country: ``us`` or ``spain`` (or an ISO code): the prices and income that turn the costs into real money, price adjusted or mean incomes.
 
     Returns:
         Path of ``ranking.json``.
@@ -341,7 +374,18 @@ def build_ranking_table(chunk_dir: str) -> str:
                         r["median_" + c] = round(float(med[i]), 2)
             if level in ("county", "place"):
                 for r in rows:
-                    r["id"] = (st["counties"] if level == "county" else st["places"])[r["i"]]["id"]
+                    e = (st["counties"] if level == "county" else st["places"])[r["i"]]
+                    r["id"] = e["id"]
+                    if e.get("vkm"):
+                        r["vkm"] = e["vkm"]          # vehicle-km of a day of service inside the unit (the offer, always a day)
+                    if e.get("cap"):
+                        r["cap"], r["veh"] = e["cap"], e.get("veh", 0.0)    # construction cost of the network and its vehicles, million USD PPP
+            elif st.get("vkm"):
+                for r in rows:
+                    r["vkm"] = st["vkm"]
+                    if st.get("cap"):
+                        r["cap"], r["veh"] = st["cap"], st.get("veh", 0.0)
+            _attach_class_histograms(rows, d, idx, n, v)
             out[level].extend(r for r in rows if "mean_population" in r)
         # population + jobs composite weight, when a jobs column exists in the chunk
         jc = next((c for c in wcols if c != "population"), None)
@@ -372,7 +416,7 @@ def build_ranking_table(chunk_dir: str) -> str:
         out["metro"] = metro
     path = os.path.join(chunk_dir, "ranking.json")
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"levels": out, "weights": weights_seen}, f, separators=(",", ":"))
+        json.dump({"levels": out, "weights": weights_seen, "money": _money_factors(country)}, f, separators=(",", ":"))
     write_ranking_top(chunk_dir, out)
     return path
 
@@ -585,7 +629,7 @@ RANKING_JS = POP_RANGE_JS + r"""
   var CFG = __RCFG__, DATA = null, level = 'state', method = 'mean', weight = 'population', minPop = 0, maxPop = null;
   // "Rank by": 'score' (the transit score, weight + mean / median), 'transit' (published transit share) or 'col:<i>' (any share / count column
   // of ranking_cols/columns.json; counts summed over the area, the rest population-weighted means of its cells), fetched per level on demand
-  var rankBy = 'score', COLS = null, colCache = {};
+  var rankBy = 'score', per = 'total', invFor = 'goal', money = 'real', COLS = null, colCache = {};
   function gunzipJson(url) {
     return fetch(url).then(function(r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function(buf) {
       var u8 = new Uint8Array(buf);
@@ -605,6 +649,32 @@ RANKING_JS = POP_RANGE_JS + r"""
       gunzipJson(CFG.dir + '/ranking_cols/' + lvl + '/' + i + '.json.gz').then(function(a) { colCache[k] = a; render(); }).catch(function() { colCache[k] = false; render(); });
     }
     return colCache[k];
+  }
+  // Columns added by the page through window.__rkExtraCols(level, rows) -> [{name, values (aligned with rows), pct, relative}] (the flex maps' scenarios:
+  // score, change and investment per person of each scenario). They take the place of ranking_cols entries, so every ranking option works on them.
+  var extraIdx = {}, extraFor = null;
+  function mergeExtra(lvl) {
+    if (!window.__rkExtraCols || !DATA) return;
+    var ex = window.__rkExtraCols(lvl, DATA.levels[lvl] || []) || [];
+    if (!COLS && !ex.length) return;
+    if (!COLS) COLS = {columns: [], levels: {}, pct: [], relative: []};
+    if (extraFor !== COLS) { extraIdx = {}; extraFor = COLS; }
+    var keep = {}; ex.forEach(function(e) { keep[e.name] = true; });
+    var Lold = COLS.levels[lvl] || [];
+    Object.keys(extraIdx).forEach(function(nm) {   // columns the page no longer offers (another pair of scenarios chosen) leave the list
+      if (keep[nm]) return;
+      var at = Lold.indexOf(extraIdx[nm]); if (at >= 0) Lold.splice(at, 1);
+    });
+    if (!ex.length) return;
+    ex.forEach(function(e) {
+      var i = extraIdx[e.name];
+      if (i === undefined || COLS.columns[i] !== e.name) { i = COLS.columns.length; COLS.columns.push(e.name); extraIdx[e.name] = i; }
+      COLS.pct[i] = e.pct || 0; COLS.relative[i] = e.relative !== false;
+      (COLS.labels || (COLS.labels = {}))[i] = e.name;   // shown as given (the page's own labels would reword it)
+      var L = COLS.levels[lvl] || (COLS.levels[lvl] = []);
+      if (L.indexOf(i) < 0) L.push(i);
+      colCache[lvl + '/' + i] = e.values;
+    });
   }
   function esc(s) { return String(s).replace(/[&<>]/g, function(c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]; }); }
   function addTab() {
@@ -636,7 +706,7 @@ RANKING_JS = POP_RANGE_JS + r"""
   function load(cb) {
     if (DATA) return cb();
     var ixp = fetch(CFG.dir + '/index.json').then(function(r) { return r.json(); }).then(function(ix) { (ix.states || []).forEach(function(x) { SN[x.key] = x.name; }); }).catch(function() {});
-    ixp.then(function() { return fetch(CFG.dir + '/ranking.json'); }).then(function(r) { return r.json(); }).then(function(d) { DATA = d; if (!window.__rkWeightSet) { window.__rkWeightSet = 1; if (d.weights.indexOf('population+jobs') >= 0) weight = 'population+jobs'; } cb(); })
+    ixp.then(function() { return fetch(CFG.dir + '/ranking.json'); }).then(function(r) { return r.json(); }).then(function(d) { DATA = d; if (!(d.levels[level] || []).length) level = CFG.level0 || Object.keys(d.levels).filter(function(k) { return d.levels[k].length; })[0] || level; if (!window.__rkWeightSet) { window.__rkWeightSet = 1; if (d.weights.indexOf('population+jobs') >= 0) weight = 'population+jobs'; } cb(); })
       .catch(function() { document.getElementById('statsTab_ranking').innerHTML = '<div style="color:#a33;font:12px sans-serif;"></div>'; });
   }
   function scopeSel() {   // {state, county, place} of the primary scope bar
@@ -733,31 +803,53 @@ RANKING_JS = POP_RANGE_JS + r"""
     if (!statsOpen()) return;   // the ranking table loads when the stats panel is opened (the panel's button re-renders the active tab)
     load(function() {
       loadCols();
+      if (CFG.places && window.__currentArea && (DATA.levels[window.__currentArea] || []).length) level = window.__currentArea;   // a list of places: the page's area (UN metro, core, region, municipality)
+      if (CFG.places) { window.__rkWeight = weight; }
       var L = CFG.labels, s = scopeSel(), h = '';
       // Zoomed into a state / autonomous community the ranking lists its counties / provinces / municipalities (the "state" level only has
       // meaning for the whole nation): a stale 'state' choice moves to the county level, which then only lists the active state.
       var inState = s.lv !== 'nation' && s.lv !== 'none';
       if (inState && level === 'state') level = (DATA.levels.county || []).length ? 'county' : 'place';
       if (method === 'transit') { method = 'mean'; rankBy = 'transit'; }
-      var hasTransit = (DATA.levels[level] || []).some(function(r) { return r.transit_share != null; });
+      try { mergeExtra(level); } catch (e) {}   // columns a page adds (flex maps: one set per scenario)
+      var hasTransit = true;   // the transit share of the modal split is always a ranking choice; places without a published share are simply not ranked
+      var hasOffer = (DATA.levels[level] || []).some(function(r) { return r.vkm > 0; });   // vehicle-km exist for the states, counties and places
+      if (rankBy === 'offer' && !hasOffer) rankBy = 'score';
+      var hasInv = (!!DATA.money || (DATA.levels[level] || []).some(function(r) { return r.mf; })) && (DATA.levels[level] || []).some(function(r) { return r.cap > 0 && r.W; });   // the networks' costs exist for this level
+      if (rankBy === 'invest' && !hasInv) rankBy = 'score';
       var colAvail = (COLS && COLS.levels && COLS.levels[level]) || [];
       if (rankBy === 'transit' && !hasTransit) rankBy = 'score';
       if (rankBy.indexOf('col:') === 0 && colAvail.indexOf(+rankBy.slice(4)) < 0) rankBy = 'score';
       var colI = rankBy.indexOf('col:') === 0 ? +rankBy.slice(4) : -1, colName = colI >= 0 ? COLS.columns[colI] : null;
       var colLabels = (COLS && window.__fieldLabelsFor) ? window.__fieldLabelsFor(colAvail.map(function(i) { return COLS.columns[i]; })) : {};
-      var colLabel = function(i) { var c = COLS.columns[i]; return colLabels[c] || c; };
-      var byOpts = '<option value="score"' + (rankBy === 'score' ? ' selected' : '') + '>Transit score</option>' +
+      var colLabel = function(i) { var c = COLS.columns[i]; return (COLS.labels && COLS.labels[i]) || colLabels[c] || c; };
+      var byOpts = '<option value="score"' + (rankBy === 'score' ? ' selected' : '') + '>Level of service</option>' +
         (hasTransit ? '<option value="transit"' + (rankBy === 'transit' ? ' selected' : '') + '>Transit share</option>' : '') +
+        (hasOffer ? '<option value="offer"' + (rankBy === 'offer' ? ' selected' : '') + '>Offer (veh-km per day)</option>' : '') +
+        (hasInv ? '<option value="invest"' + (rankBy === 'invest' ? ' selected' : '') + '>Investment needed</option>' : '') +
         (colAvail.length ? '<optgroup label="Census and other columns">' + colAvail.slice().sort(function(a, b) { return colLabel(a).localeCompare(colLabel(b)); }).map(function(i) {
           return '<option value="col:' + i + '"' + (rankBy === 'col:' + i ? ' selected' : '') + '>' + esc(colLabel(i)) + '</option>'; }).join('') + '</optgroup>' : '');
-      var lvlOpts = ['state', 'cbsa', 'metro', 'congressional', 'legislative', 'county', 'place', 'school', 'voting', 'district', 'tract', 'section'].filter(function(k) { return L[k] && (DATA.levels[k] || []).length && !(inState && k === 'state'); }).map(function(k) { return '<option value="' + k + '"' + (k === level ? ' selected' : '') + '>' + L[k] + '</option>'; }).join('');
+      var hwv = window.__goals ? window.__goals.headway() : NaN, hasShare = (DATA.levels[level] || []).some(function(r) { return r.sts; });   // the headway factor the scenarios are set to; places with a fitted share link
+      var hasUser = (DATA.levels[level] || []).some(function(r) { return r.custom; });   // a place has `custom` only when the user's own scenario (lines drawn or deleted) was saved with edits
+      if (invFor === 'share' && !hasShare) invFor = 'goal';
+      if (invFor === 'user' && !hasUser) invFor = 'goal';
+      var invOpts = '<option value="goal"' + (invFor === 'goal' ? ' selected' : '') + '>Level of service goal</option>' +
+        (hasShare ? '<option value="share"' + (invFor === 'share' ? ' selected' : '') + '>Public transport share goal</option>' : '') +
+        '<option value="headway"' + (invFor === 'headway' ? ' selected' : '') + '>Headway \u00d7' + (hwv > 0 ? +hwv.toFixed(2) : 'h') + '</option>' +
+        (hasUser ? '<option value="user"' + (invFor === 'user' ? ' selected' : '') + '>User scenario</option>' : '');
+      var lvlOpts = ['state', 'cbsa', 'metro', 'core', 'official', 'municipality', 'congressional', 'legislative', 'county', 'place', 'school', 'voting', 'district', 'tract', 'section'].filter(function(k) { return L[k] && (DATA.levels[k] || []).length && !(inState && k === 'state'); }).map(function(k) { return '<option value="' + k + '"' + (k === level ? ' selected' : '') + '>' + L[k] + '</option>'; }).join('');
       var wOpts = DATA.weights.map(function(c) { return '<option value="' + c + '"' + (c === weight ? ' selected' : '') + '>' + (c === 'population' ? 'Population' : c === 'population+jobs' ? 'Population + jobs' : c === 'unweighted' ? 'Unweighted (every cell equal)' : esc(c)) + '</option>'; }).join('');
       h += '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end;">' +
-        '<label style="flex:2;font:11px sans-serif;">Rank by level<select id="rkLevel" style="width:100%;">' + lvlOpts + '</select></label>' +
-        '<label style="flex:1.5;font:11px sans-serif;">Weight<select id="rkWeight" style="width:100%;">' + wOpts + '</select></label>' +
-        '<label style="flex:1;font:11px sans-serif;">Method<select id="rkMethod" style="width:100%;"><option value="mean"' + (method === 'mean' ? ' selected' : '') + '>Mean</option><option value="median"' + (method === 'median' ? ' selected' : '') + '>Median</option></select></label></div>' +
-        '<label style="display:block;font:11px sans-serif;margin-bottom:6px;">Rank by<select id="rkBy" style="width:100%;">' + byOpts + '</select></label>' +
+        '<label style="flex:2;font:11px sans-serif;">Level<select id="rkLevel" style="width:100%;">' + lvlOpts + '</select></label>' +
+        '<label style="flex:1.5;font:11px sans-serif;">Weight column<select id="rkWeight" style="width:100%;">' + wOpts + '</select></label>' +
+        '<label style="flex:1;font:11px sans-serif;">Aggregate<select id="rkMethod" style="width:100%;"><option value="mean"' + (method === 'mean' ? ' selected' : '') + '>Mean</option><option value="median"' + (method === 'median' ? ' selected' : '') + '>Median</option></select></label></div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:6px;"><label style="flex:2;font:11px sans-serif;">Rank by<select id="rkBy" style="width:100%;">' + byOpts + '</select></label>' +
+        '<label style="flex:1.3;font:11px sans-serif;">Per<select id="rkPer" style="width:100%;"><option value="total"' + (per === 'total' ? ' selected' : '') + '>Total</option><option value="pop"' + (per === 'pop' ? ' selected' : '') + '>1k population</option>' +
+        '<option value="jobs"' + (per === 'jobs' ? ' selected' : '') + '>1k workplaces</option><option value="popjobs"' + (per === 'popjobs' ? ' selected' : '') + '>1k residents + workplaces</option></select></label></div>' +
+        (rankBy === 'invest' ? '<div style="display:flex;gap:6px;margin-bottom:6px;"><label style="flex:2;font:11px sans-serif;">Investment for<select id="rkInvFor" style="width:100%;">' + invOpts + '</select></label>' +
+          '<label style="flex:1.3;font:11px sans-serif;">Money<select id="rkMoney" style="width:100%;"><option value="real"' + (money === 'real' ? ' selected' : '') + '>Real</option><option value="price"' + (money === 'price' ? ' selected' : '') + '>Price adjusted</option>' + ((DATA.money && DATA.money.income) || (DATA.levels[level] || []).some(function(r) { return r.mf; }) ? '<option value="income"' + (money === 'income' ? ' selected' : '') + '>Income adjusted</option>' : '') + '</select></label></div>' : '') +
         '<div id="rkPopRange" style="margin-bottom:6px;"></div>';
+      try { if (window.__rkControlsHTML) h += window.__rkControlsHTML(level) || ''; } catch (e) {}   // controls a page adds under the selectors (flex maps: which scenarios to compare)
       var rows = (DATA.levels[level] || []).slice();
       var colArr = colI >= 0 ? colValues(level, colI) : null;
       if (colI >= 0) rows.forEach(function(r, i) { r.__colv = colArr ? colArr[i] : null; });
@@ -776,8 +868,40 @@ RANKING_JS = POP_RANGE_JS + r"""
       var cid = window.__scopeCountyId && window.__scopeCountyId(), pid = window.__scopePlaceId && window.__scopePlaceId();
       if (s.lv === 'county' && cid) inScope = inScope.filter(function(r) { return r.prov ? r.prov === cid : (r.id || '').indexOf(cid) === 0 || r.id === cid; });
       if (s.lv === 'place' && pid) inScope = inScope.filter(function(r) { return r.muni ? r.muni === pid : r.id === pid; });
-      var isT = rankBy === 'transit', isC = colI >= 0;
-      var key = isT ? 'transit_share' : isC ? '__colv' : method + '_' + weight, wNote = '';
+      var isT = rankBy === 'transit', isC = colI >= 0, isO = rankBy === 'offer', isI = rankBy === 'invest';
+      if (isI) {   // the money needed (+) or no longer needed (-): the capital of the network per person-point of score times the points the goals lack, or the vehicles of a headway change
+        var gl0 = window.__goals ? window.__goals.goals() : null, hw = window.__goals ? window.__goals.headway() : NaN, shr = window.__goals && invFor === 'share' ? window.__goals.shares() : null;
+        var mf = DATA.money ? (money === 'income' ? DATA.money.income : 1e6 * DATA.money[money]) : null, jw2 = function(r) { return r.w_workplaceJobs || r.w_jobs || r.w_lodes_wac_jobsTotal || 0; };
+        rows.forEach(function(r) {
+          var v = null;
+          var gl = gl0;
+          if (invFor === 'share') gl = r.sts && shr ? shr.map(function(p) { var x = r.sts[Math.round(p)]; return x == null ? 100 : 100 * x; }) : null;   // the score each class needs for its share, through the place's own link
+          var cvu = invFor === 'user' && r.custom ? r.custom[money] : null;   // the user's scenario: its cost in the chosen money, already in that money
+          if (invFor === 'user') { v = null; }
+          else if (r.cap > 0 && r.W) {
+            if (invFor === 'headway') v = hw > 0 ? (1 / hw - 1) * (r.veh || 0) : null;
+            else if (gl) {
+              var have = 0, lack = 0;
+              for (var c = 0; c < 5; c++) for (var b = 0; b < 20; b++) {
+                var W = r.W[c * 20 + b], S = r.S[c * 20 + b], hi = 5 * (b + 1), g = gl[c]; have += S;
+                if (W > 0 && g > 5 * b) lack += hi <= g ? g * W - S : (g - 5 * b) / 5 * (g * W - S);   // a band wholly below the goal: exact; the band the goal falls in: in proportion
+              }
+              v = have > 0 ? r.cap * lack / have : null;
+            }
+          }
+          var d = per === 'pop' ? r.w_population : per === 'jobs' ? jw2(r) : per === 'popjobs' ? (r.w_population || 0) + jw2(r) : 1;
+          var mfr = r.mf ? r.mf[money] : mf;   // places of several countries: each row carries its own factors from million USD at PPP to the chosen money
+          r.__inv = invFor === 'user' ? ((cvu != null && d > 0) ? cvu / (per === 'total' ? 1 : d / 1000) : null) : ((v != null && mfr != null && d > 0) ? v * mfr / (per === 'total' ? 1 : d / 1000) : null);
+        });
+      }
+      if (isO) {   // the offer: vehicle-km of a day, over the unit's residents, workplaces or both (the weights of the row)
+        var jw = function(r) { return r.w_workplaceJobs || r.w_jobs || r.w_lodes_wac_jobsTotal || 0; };
+        rows.forEach(function(r) {
+          var d = per === 'pop' ? r.w_population : per === 'jobs' ? jw(r) : per === 'popjobs' ? (r.w_population || 0) + jw(r) : 1;
+          r.__offer = (r.vkm > 0 && d > 0) ? r.vkm / (per === 'total' ? 1 : d / 1000) : null;
+        });
+      }
+      var key = isT ? 'transit_share' : isC ? '__colv' : isO ? '__offer' : isI ? '__inv' : method + '_' + weight, wNote = '';
       if (!isT && !isC && !rows.some(function(r) { return r[key] != null; }) && rows.some(function(r) { return r[method + '_population'] != null; })) {
         key = method + '_population';
       }
@@ -788,31 +912,40 @@ RANKING_JS = POP_RANGE_JS + r"""
         var a = Math.abs(v);
         return a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (v / 1e3).toFixed(0) + 'k' : a >= 100 || !cRel ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
       };
-      var sc = function(r) { return isT ? (100 * r[key]).toFixed(1) + '%' : isC ? fmtCol(r[key]) : r[key].toFixed(1); };
-      var tsCol = function(r) { return isT ? '' : '<span style="flex:none;min-width:40px;text-align:right;color:#2b6cb0;" title="Transit commute share">' + (r.transit_share != null ? (100 * r.transit_share).toFixed(1) + '%' : '\u2013') + '</span>'; };
-      var byScore = function(a, b) { return (b[key] - a[key]) || String(a.name).localeCompare(String(b.name)); };
+      var fmtBig = function(v) { var a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(2) + 'G' : a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (v / 1e3).toFixed(0) + 'k' : a >= 100 ? v.toFixed(0) : v.toFixed(1); };
+      var sc = function(r) { return isT ? (100 * r[key]).toFixed(1) + '%' : isC ? fmtCol(r[key]) : isO ? fmtBig(r[key]) : isI ? ((r[key] > 0 ? '+' : '') + (money === 'income' ? fmtBig(r[key]) : '$' + fmtBig(r[key]))) : r[key].toFixed(1); };
+      var tsCol = function(r) {
+        var real = isT ? '' : '<span style="flex:none;min-width:40px;text-align:right;color:#2b6cb0;" title="Transit share (published)">' + (r.transit_share != null ? (100 * r.transit_share).toFixed(1) + '%' : '\u2013') + '</span>';
+        var pred = DATA.levels[level].some(function(q) { return q.pred_share != null; }) ? '<span style="flex:none;min-width:40px;text-align:right;color:#8a5a00;" title="Transit share predicted by the level of service (the place\'s four factors)">' + (r.pred_share != null ? (100 * r.pred_share).toFixed(1) + '%' : '\u2013') + '</span>' : '';
+        return real + pred;
+      };
+      var byScore = function(a, b) { return (isI ? a[key] - b[key] : b[key] - a[key]) || String(a.name).localeCompare(String(b.name)); };   // investment: the least money needed first
       var rankIt = function(list, f) { var prev = null, pr = 0; list.forEach(function(r, i) { var v = sc(r); if (v !== prev) { pr = i + 1; prev = v; } r[f] = pr; }); };
       rankIt(rows.filter(function(r) { return r[key] != null; }).sort(byScore), '__rk0');
       rankIt(rows.filter(function(r) { return r[key] != null && (r.w_population || 0) >= minPop && (maxPop == null || (r.w_population || 0) <= maxPop); }).sort(byScore), '__rk');
       inScope = inScope.filter(function(r) { return r[key] != null && (r.w_population || 0) >= minPop && (maxPop == null || (r.w_population || 0) <= maxPop); }).sort(byScore);
-      rankIt(inScope, '__rkf');   // position among the rows shown (all active filters: scope, population range); __rk0 stays the rank without any filter
+      rankIt(inScope, '__rkf');
+      window.__rkLast = {level: level, rankBy: rankBy, weight: weight, method: method, values: {}, text: {}, known: rows.map(function(r) { return r.id; })};   // what the list ranks by, per row id: the pages that colour their own map by it (the overview of the city science maps) read it
+      inScope.forEach(function(r) { if (r.id != null) { window.__rkLast.values[r.id] = r[key]; window.__rkLast.text[r.id] = sc(r); } });
+      if (window.__onRankRendered) { try { window.__onRankRendered(); } catch (e) {} }   // position among the rows shown (all active filters: scope, population range); __rk0 stays the rank without any filter
       var nAll = rows.filter(function(r) { return r[key] != null; }).length;
       var RH = 30, hl = -1;
       h += '<div style="position:relative;display:flex;gap:4px;align-items:center;margin-bottom:6px;"><input id="rkSearch" type="search" autocomplete="off" placeholder="Search..." style="flex:1;min-width:0;box-sizing:border-box;padding:4px 6px;font:12px sans-serif;">' +
         '<button id="rkTop" title="Top" style="width:22px;height:22px;flex:none;padding:0;font:10px sans-serif;line-height:1;border:1px solid #ccc;background:#f5f6f8;color:#666;border-radius:3px;cursor:pointer;">&#9650;</button><button id="rkBot" title="Bottom" style="width:22px;height:22px;flex:none;padding:0;font:10px sans-serif;line-height:1;border:1px solid #ccc;background:#f5f6f8;color:#666;border-radius:3px;cursor:pointer;">&#9660;</button>' +
         '<div id="rkSug" style="display:none;position:absolute;left:0;right:50px;top:100%;z-index:5;background:#fff;border:1px solid #bbb;max-height:200px;overflow-y:auto;font:12px sans-serif;"></div></div>';
       h += '<div id="rkList" style="position:relative;overflow-y:auto;flex:1 1 auto;min-height:160px;border:1px solid #e3e6ea;"><div id="rkSpacer" style="position:relative;height:' + (inScope.length * RH) + 'px;"></div></div>';
-      var max = inScope.length ? Math.max(Math.abs(inScope[0][key]), 1e-9) : 1;
+      var max = inScope.length ? Math.max.apply(null, inScope.map(function(r) { return Math.abs(r[key]); }).concat([1e-9])) : 1;
       var lbl = function(r) { return r.name + (level !== 'state' && level !== 'cbsa' && level !== 'metro' && r.state ? ', ' + (SN[r.state] || r.state) : ''); };
       var stLbl = function(r) { return (level !== 'state' && level !== 'cbsa' && level !== 'metro' && r.state) ? (SN[r.state] || r.state) : ''; };
       el.innerHTML = h;
+      try { if (window.__rkControlsBind) window.__rkControlsBind(el); } catch (e) {}
       var list = document.getElementById('rkList'), spacer = document.getElementById('rkSpacer'), sInp = document.getElementById('rkSearch'), sug = document.getElementById('rkSug');
       function draw() {
         var first = Math.max(0, Math.floor(list.scrollTop / RH) - 4), last = Math.min(inScope.length, first + Math.ceil(list.clientHeight / RH) + 9), o = '';
         for (var i = first; i < last; i++) {
           var r = inScope[i];
           o += '<div title="' + esc(lbl(r)) + '" style="position:absolute;left:0;right:0;top:' + (i * RH) + 'px;height:' + RH + 'px;box-sizing:border-box;padding:2px 6px;' + (i === hl ? 'background:#fff3c4;' : '') + '"><div style="display:flex;gap:6px;align-items:baseline;font:11px sans-serif;color:#444;white-space:nowrap;"><span style="display:flex;flex:1 1 auto;min-width:0;"><span style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;"><b title="Rank with the active filters">' + r.__rkf + '.</b> ' + esc(r.name) + '</span>' + (stLbl(r) ? '<span style="flex:none;color:#666;white-space:pre;">, ' + esc(stLbl(r)) + '</span>' : '') + '</span><b style="flex:none;">(' + sc(r) + ')</b>' + tsCol(r) + '<span style="flex:none;min-width:30px;text-align:right;color:#888;" title="Rank without filters (of ' + nAll + ')">#' + r.__rk0 + '</span></div>' +
-            '<div style="height:8px;background:#eef1f4;border-radius:3px;overflow:hidden;"><div style="width:' + (100 * r[key] / max) + '%;height:100%;background:#3a6ea8;"></div></div></div>';
+            '<div style="height:8px;background:#eef1f4;border-radius:3px;overflow:hidden;"><div style="width:' + (100 * Math.abs(r[key]) / max) + '%;height:100%;background:' + (r[key] < 0 ? '#2e8b57' : '#3a6ea8') + ';"></div></div></div>';
         }
         spacer.innerHTML = o;
       }
@@ -853,14 +986,15 @@ RANKING_JS = POP_RANGE_JS + r"""
         var pmax = 1; rows.forEach(function(r) { if ((r.w_population || 0) > pmax) pmax = r.w_population; });
         window.__popRange(prHost, { max: pmax, lo: minPop, hi: maxPop, onChange: function(a, b) { minPop = a; maxPop = b; render(); } });
       }
-      ['rkLevel', 'rkWeight', 'rkMethod', 'rkBy'].forEach(function(id) {
-        document.getElementById(id).addEventListener('change', function(e) {
-          if (id === 'rkLevel') level = e.target.value; else if (id === 'rkWeight') weight = e.target.value; else if (id === 'rkBy') rankBy = e.target.value; else method = e.target.value;
+      ['rkLevel', 'rkWeight', 'rkMethod', 'rkBy', 'rkPer', 'rkInvFor', 'rkMoney'].forEach(function(id) {
+        if (document.getElementById(id)) document.getElementById(id).addEventListener('change', function(e) {
+          if (id === 'rkLevel') { level = e.target.value; if (CFG.places && window.__setArea) window.__setArea(level); } else if (id === 'rkWeight') { weight = e.target.value; if (CFG.places && window.__refreshTopBar) setTimeout(window.__refreshTopBar, 0); } else if (id === 'rkBy') rankBy = e.target.value; else if (id === 'rkPer') per = e.target.value; else if (id === 'rkInvFor') invFor = e.target.value; else if (id === 'rkMoney') money = e.target.value; else { method = e.target.value; if (CFG.places && window.__setAggMethod) window.__setAggMethod(method); }
           render();
         });
       });
     });
   }
+  if (window.__goals) window.__goals.on(function() { if (window.__statsTab === 'ranking') render(); });   // the goals and the headway are set in the editor's scenarios
   var n = 0, t = setInterval(function() { if (addTab() || ++n > 60) clearInterval(t); }, 500);
   var n2 = 0, t2 = setInterval(function() {
     var m = [window.__map, window.map, window.__mapRef && window.__mapRef()].filter(function(c) { return c && c.on && c.getCenter; })[0];   // `window.map` can be the #map element
@@ -885,7 +1019,7 @@ def ranking_script(chunk_dir: str, rel_dir: str, country: str, rebuild: bool = F
     """
     table = os.path.join(chunk_dir, "ranking.json")
     if rebuild or not os.path.isfile(table):
-        build_ranking_table(chunk_dir)
+        build_ranking_table(chunk_dir, country)
     elif not os.path.isfile(os.path.join(chunk_dir, "ranking_top.json")) or os.path.getmtime(os.path.join(chunk_dir, "ranking_top.json")) < os.path.getmtime(table):
         write_ranking_top(chunk_dir)
     if os.path.isdir(os.path.join(chunk_dir, RANK_CELLS)) and (rebuild or not os.path.isfile(os.path.join(chunk_dir, RANK_COLS, "columns.json"))

@@ -1,0 +1,146 @@
+{
+ "modes": {
+  "brt": {
+   "cost_function": {
+    "agencies": 18,
+    "fixed_usd_per_year": 0.0,
+    "usd_per_vehicle_hour": 92.1,
+    "usd_per_vehicle_km": 3.0
+   },
+   "facility_maintenance_usd_per_route_km_year": 45528.0,
+   "hours_per_vehicle_day": 10.5,
+   "ntd_mode": "RB",
+   "share": {
+    "administration": 0.185,
+    "facility_maintenance": 0.083,
+    "vehicle_maintenance": 0.128,
+    "vehicle_operations": 0.56
+   },
+   "speed_kmh": 16.5,
+   "usd_per_vehicle_hour": 235.2,
+   "usd_per_vehicle_km": 14.24,
+   "vehicles_in_maximum_service": 352
+  },
+  "bus": {
+   "cost_function": {
+    "agencies": 848,
+    "fixed_usd_per_year": 0.0,
+    "usd_per_vehicle_hour": 23.1,
+    "usd_per_vehicle_km": 1.35
+   },
+   "facility_maintenance_usd_per_route_km_year": 531857.0,
+   "hours_per_vehicle_day": 9.12,
+   "ntd_mode": "MB",
+   "share": {
+    "administration": 0.193,
+    "facility_maintenance": 0.048,
+    "vehicle_maintenance": 0.179,
+    "vehicle_operations": 0.542
+   },
+   "speed_kmh": 19.0,
+   "usd_per_vehicle_hour": 193.5,
+   "usd_per_vehicle_km": 10.16,
+   "vehicles_in_maximum_service": 36899
+  },
+  "light_rail": {
+   "cost_function": {
+    "agencies": 21,
+    "fixed_usd_per_year": 5007872.0,
+    "usd_per_vehicle_hour": 309.2,
+    "usd_per_vehicle_km": 0.0
+   },
+   "facility_maintenance_usd_per_route_km_year": 218759.0,
+   "hours_per_vehicle_day": 13.91,
+   "ntd_mode": "LR",
+   "share": {
+    "administration": 0.205,
+    "facility_maintenance": 0.2,
+    "vehicle_maintenance": 0.203,
+    "vehicle_operations": 0.392
+   },
+   "speed_kmh": 25.3,
+   "usd_per_vehicle_hour": 412.3,
+   "usd_per_vehicle_km": 16.28,
+   "vehicles_in_maximum_service": 1319
+  },
+  "metro": {
+   "cost_function": {
+    "agencies": 14,
+    "fixed_usd_per_year": 15432145.0,
+    "usd_per_vehicle_hour": 205.2,
+    "usd_per_vehicle_km": 2.24
+   },
+   "facility_maintenance_usd_per_route_km_year": 1346422.0,
+   "hours_per_vehicle_day": 11.09,
+   "ntd_mode": "HR",
+   "share": {
+    "administration": 0.187,
+    "facility_maintenance": 0.33,
+    "vehicle_maintenance": 0.168,
+    "vehicle_operations": 0.314
+   },
+   "speed_kmh": 28.9,
+   "usd_per_vehicle_hour": 302.6,
+   "usd_per_vehicle_km": 10.49,
+   "vehicles_in_maximum_service": 8980
+  },
+  "regional_rail": {
+   "cost_function": {
+    "agencies": 10,
+    "fixed_usd_per_year": 9474238.0,
+    "usd_per_vehicle_hour": 0.0,
+    "usd_per_vehicle_km": 12.38
+   },
+   "facility_maintenance_usd_per_route_km_year": 217509.0,
+   "hours_per_vehicle_day": 5.62,
+   "ntd_mode": "CR",
+   "share": {
+    "administration": 0.177,
+    "facility_maintenance": 0.21,
+    "vehicle_maintenance": 0.218,
+    "vehicle_operations": 0.396
+   },
+   "speed_kmh": 48.0,
+   "usd_per_vehicle_hour": 747.8,
+   "usd_per_vehicle_km": 15.57,
+   "vehicles_in_maximum_service": 3998
+  },
+  "tram": {
+   "cost_function": {
+    "agencies": 16,
+    "fixed_usd_per_year": 22475.0,
+    "usd_per_vehicle_hour": 53.9,
+    "usd_per_vehicle_km": 15.7
+   },
+   "facility_maintenance_usd_per_route_km_year": 58728.0,
+   "hours_per_vehicle_day": 10.51,
+   "ntd_mode": "SR",
+   "share": {
+    "administration": 0.181,
+    "facility_maintenance": 0.093,
+    "vehicle_maintenance": 0.288,
+    "vehicle_operations": 0.438
+   },
+   "speed_kmh": 11.2,
+   "usd_per_vehicle_hour": 308.9,
+   "usd_per_vehicle_km": 27.51,
+   "vehicles_in_maximum_service": 172
+  },
+  "trolleybus": {
+   "facility_maintenance_usd_per_route_km_year": 43260.0,
+   "hours_per_vehicle_day": 11.64,
+   "ntd_mode": "TB",
+   "share": {
+    "administration": 0.207,
+    "facility_maintenance": 0.095,
+    "vehicle_maintenance": 0.16,
+    "vehicle_operations": 0.538
+   },
+   "speed_kmh": 10.5,
+   "usd_per_vehicle_hour": 246.7,
+   "usd_per_vehicle_km": 23.61,
+   "vehicles_in_maximum_service": 298
+  }
+ },
+ "year": "2023"
+}

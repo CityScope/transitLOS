@@ -83,7 +83,7 @@ DARK_JS = r"""(function(){
    +'#layer-switcher-body label:has(> input[type=checkbox]) + br{display:none;}'
    +'#layer-switcher-body input[type=checkbox]{margin:0;accent-color:#2b6cb0;}'
    +'#layer-switcher-body input[type=range]{width:100%;height:3px;margin:3px 0 7px;accent-color:#2b6cb0;cursor:pointer;}'
-   +'#layer-switcher{width:min(252px,92vw) !important;overflow-x:hidden !important;box-sizing:border-box;}#layer-switcher-body{width:auto !important;max-width:100% !important;}#mapLegend{font-size:12px !important;width:auto !important;max-width:100% !important;box-sizing:border-box;}#layer-switcher select,#layer-switcher input[type=range]{max-width:100%;box-sizing:border-box;}'
+   +'#layer-switcher{width:min(252px,92vw) !important;overflow-x:hidden !important;box-sizing:border-box;}#layer-switcher.legend-collapsed{width:auto !important;min-width:0 !important;padding:4px !important;}#layer-switcher-body{width:auto !important;max-width:100% !important;}#mapLegend{font-size:12px !important;width:auto !important;max-width:100% !important;box-sizing:border-box;}#layer-switcher select,#layer-switcher input[type=range]{max-width:100%;box-sizing:border-box;}'
    +'#mapLegend div[style*="linear-gradient"]{height:12px !important;border-radius:3px !important;}'
    +'#mapLegend [style*="font-size:8.5px"]{font-size:10px !important;}'
    +'#mapDarkBtn{border:1px solid #c9ced6;background:#fff;border-radius:6px;cursor:pointer;font:12px sans-serif;padding:0 5px;margin-right:4px;height:22px;line-height:20px;}'
@@ -95,6 +95,7 @@ DARK_JS = r"""(function(){
    +'#statsPanel > div[id^=statsTab_][style*="block"]{display:flex !important;flex-direction:column;flex:1 1 auto !important;min-height:0;overflow-y:auto !important;overflow-x:hidden !important;}'
    +'#statsPanel > div[id^=statsTab_] > *{flex:0 0 auto;}'
    +'#placeRankList,#distBars,#regR2Bars,#anovaBars{flex:1 1 auto !important;min-height:90px;overflow-y:auto !important;overflow-x:hidden !important;}#statsPanel{width:min(480px,94vw);}'
+   +'#mapDarkBtn.navbtn{display:block;border:0;border-top:1px solid #ddd;border-radius:0;background:transparent;width:29px;height:29px;margin:0;padding:0;font-size:15px;line-height:29px;text-align:center;cursor:pointer;}#mapDarkBtn.navbtn:hover{background:rgba(0,0,0,.05);}'
    +'#mapDarkBtn.pill{border:none;background:transparent;font-size:13px;line-height:1;height:auto;padding:0 0 0 8px;margin:0 0 0 8px;border-left:1px solid #ddd;border-radius:0;opacity:.75;}#mapDarkBtn.pill:hover{opacity:1;}'
    +'html.mapdark #citySelectorBar,html.mapdark #cityDropdown{background:#23272e;color:#e8e8e8;}html.mapdark #cityDropdown .opt{border-color:#3a3f48;}html.mapdark #cityDropdown .opt:hover,html.mapdark #cityDropdown .opt.active{background:#2f3540;}'
    +'#statsButton,#downloadButton{bottom:12px !important;}#statsPanel{bottom:58px !important;}#downloadPanel{bottom:12px !important;}'
@@ -156,11 +157,14 @@ DARK_JS = r"""(function(){
   window.__setDark=function(v){ set(v,true); };
   function wantDark(){ try{ var q=new URLSearchParams(location.search); if(q.get('dark')==='1'||q.get('theme')==='dark') return true; }catch(e){} try{ if(window.parent!==window&&window.parent.__mapDark) return true; }catch(e){} return false; }
   var inFrame=window.parent!==window;
+  var navWait=0;
   function placeButton(){
     if(qs('#mapDarkBtn')) return;
     var head=qs('#layer-switcher-head'), b=document.createElement('button'); b.id='mapDarkBtn'; b.type='button'; b.addEventListener('click',function(){ set(!isDark(),false); });
-    var pill=qs('#citySelectorBar');
-    if(head){ head.insertBefore(b,head.querySelector('#layer-switcher-toggle')||null); }
+    var pill=qs('#citySelectorBar'), grp=qs('.maplibregl-ctrl-top-left .maplibregl-ctrl-group');
+    if(grp){ b.className='navbtn'; grp.appendChild(b); }
+    else if(head&&++navWait<8) return;   // the zoom / compass group is drawn a moment after the page: the button goes there
+    else if(head){ head.insertBefore(b,head.querySelector('#layer-switcher-toggle')||null); }
     else if(!inFrame&&pill){ b.className='pill'; b.addEventListener('click',function(e){ e.stopPropagation(); }); pill.appendChild(b); }
     else if(!inFrame){ b.className='fab'; document.body.appendChild(b); }
     else return;
@@ -175,7 +179,7 @@ DARK_JS = r"""(function(){
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();"""
 
-STAMP_VER = 'data-stamp="24"'
+STAMP_VER = 'data-stamp="25"'
 
 
 def build_id(html: str) -> str:

@@ -1,0 +1,129 @@
+"""Costs of a transit network (a place, an area): operating, construction (set-up) and annual value, each in real money, price adjusted and income adjusted.
+
+    from transitlos.costs.network import ModeService, network_costs
+    out = network_costs({"bus": ModeService(vehicle_km=5e6, vehicle_hours=3e5, route_km=400, stops=900)}, country="MX", population=1.2e6)
+    out["all"]["operating"]["income"]       # operating cost in mean yearly incomes of the region
+
+The three measures:
+  * ``operating``: yearly operation plus maintenance of the infrastructure;
+  * ``construction``: what it costs to build the network that exists (infrastructure, stations and vehicles), one time, at today's prices;
+  * ``annual``: the value per year, ``construction`` spread over the life of each asset at a discount rate plus ``operating``.
+Money: ``real`` (million USD 2023 at market exchange rates: what the region pays), ``price`` (the same in US prices, i.e. purchasing power parity dollars: the
+region's price level taken out; construction already comes in these dollars from the Transit Costs Project, operation is the US cost function) and ``income``
+(the PPP value over the mean yearly income per person of the region: how many mean yearly incomes it takes). Construction differences that come from efficiency
+(Spain builds cheaper than the US at any price level) stay in all three.
+Regions are states or provinces, never smaller; a place without a regional table takes its country's level.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, Optional
+
+from . import params as P
+from .model import _annuity, annual_cost, construction_cost, infrastructure_maintenance, operating_cost, vehicle_cost
+
+
+@dataclass
+class ModeService:
+    """What a mode offers in an area per year.
+
+    Attributes:
+        vehicle_km: Revenue vehicle km per year.
+        vehicle_hours: Revenue vehicle hours per year.
+        route_km: Km of route (one direction counted once) inside the area.
+        stops: Stops or stations inside the area.
+        vehicles: Vehicles needed; None = vehicle hours over the hours a vehicle works per day and 365 (US National Transit Database).
+        alignment: Share of the route km by alignment (``underground``, ``overground``, ``bridge``, ``mixed``); None = ``params.DEFAULT_ALIGNMENT``.
+        separation: BRT separation level.
+    """
+
+    vehicle_km: float = 0.0
+    vehicle_hours: float = 0.0
+    route_km: float = 0.0
+    stops: float = 0.0
+    vehicles: Optional[float] = None
+    alignment: Optional[Dict[str, float]] = None
+    separation: str = "separated"
+
+
+def _mode_costs(mode: str, s: ModeService, country: str) -> Dict[str, float]:
+    """``{"offer", "operating", "construction", "annual"}`` of one mode, million USD 2023 (PPP) and vehicle km per year."""
+    from .model import service_hours_per_day
+
+    shares = s.alignment or P.DEFAULT_ALIGNMENT[mode]
+    vehicles = s.vehicles if s.vehicles is not None else (s.vehicle_hours / (service_hours_per_day(mode) * 365.0) if s.vehicle_hours else 0.0)
+    ops = operating_cost(mode, s.vehicle_hours, s.vehicle_km, "US")   # US cost function in PPP dollars: the price level enters in `_money`
+    maint = building = annual_infra = 0.0
+    for alignment, share in shares.items():
+        km, stops = s.route_km * share, s.stops * share
+        if km <= 0:
+            continue
+        c = construction_cost(mode, alignment, km, stops, country, s.separation)
+        building += c["total_musd"] * 1e6
+        maint += infrastructure_maintenance(mode, alignment, km, "US")
+        life = P.FIXED_LIFE_YEARS["tunnel" if alignment == "underground" else "elevated" if alignment == "bridge" else "brt" if mode in ("bus", "brt") else "at_grade"]
+        annual_infra += (c["line_musd"] * _annuity(life) + c["stations_musd"] * _annuity(P.FIXED_LIFE_YEARS["station"])) * 1e6
+    veh = vehicle_cost(mode, None, 1) * 1e6 * vehicles
+    veh_annual = veh * _annuity(P.VEHICLE_LIFE_YEARS[mode])
+    return {"offer": s.vehicle_km, "operating": (ops + maint) / 1e6, "construction": (building + veh) / 1e6, "annual": (annual_infra + veh_annual + ops + maint) / 1e6,
+            "vehicle_capital": veh / 1e6, "service_operating": ops / 1e6}
+
+
+def _money(ppp_musd: float, country: str, region: str) -> Dict[str, float]:
+    """``real`` (market USD), ``price`` (PPP USD) and ``income`` (mean yearly incomes) of a value given in million PPP USD."""
+    inc = P.mean_income(country, region)
+    return {"real": ppp_musd * P.price_level(country), "price": ppp_musd, "income": ppp_musd * 1e6 / inc if inc == inc and inc > 0 else float("nan")}
+
+
+def network_costs(services: Dict[str, ModeService], country: str, region: str = "", population: float = 0.0) -> Dict[str, dict]:
+    """Costs of a network by mode and for all modes together.
+
+    Args:
+        services: ``{mode: ModeService}`` for the modes the area has (``bus``, ``brt``, ``tram``, ``metro``, ``rail``).
+        country: ISO country code.
+        region: State or province (the level of the income and price tables); empty = the country.
+        population: Residents of the area (adds the per 1,000 residents values).
+
+    Returns:
+        ``{mode or "all": {"offer": vehicle km per year, "operating"|"construction"|"annual": {"real", "price", "income"}, "per_1000": {...}}}``; ``real`` and ``price`` in
+        million USD 2023, ``income`` in mean yearly incomes.
+    """
+    per_mode = {m: _mode_costs(m, s, country) for m, s in services.items()}
+    out: Dict[str, dict] = {}
+    for key, parts in (*per_mode.items(), ("all", None)):
+        src = parts if parts is not None else {k: sum(p[k] for p in per_mode.values()) for k in ("offer", "operating", "construction", "annual", "vehicle_capital", "service_operating")}
+        money = ("operating", "construction", "annual", "vehicle_capital", "service_operating")   # the last two: what a change of headway scales (vehicles bought, the service itself)
+        row = {"offer": src["offer"], **{k: _money(src[k], country, region) for k in money}}
+        if population:
+            row["per_1000"] = {"offer": src["offer"] / population * 1000.0, **{k: {v: x * 1000.0 / population for v, x in row[k].items()} for k in money}}
+        out[key] = row
+    return out
+
+
+def client_rates(country: str, region: str = "") -> Dict[str, dict]:
+    """The rates a page needs to cost an edit of the network (a line added or deleted, a headway changed) without Python.
+
+    Per mode: operating cost per vehicle hour and per vehicle km, construction cost per route km and per stop (at the default alignment mix), vehicle price, the
+    annuity factors, maintenance per route km, hours a vehicle works per day; and the price level and mean income of the region.
+
+    Args:
+        country: ISO country code.
+        region: State or province.
+    """
+    from .model import service_hours_per_day
+
+    rates: Dict[str, dict] = {}
+    for mode in P.MODES:
+        fn = P.table("operations_us")["modes"][P.NTD_MODE[mode]].get("cost_function") or {}
+        shares = P.DEFAULT_ALIGNMENT[mode]
+        build_km = sum(sh * construction_cost(mode, a, 1.0, 0, country)["line_musd"] for a, sh in shares.items()) * 1e6
+        build_stop = sum(sh * construction_cost(mode, a, 1.0, 1, country)["stations_musd"] for a, sh in shares.items()) * 1e6
+        life = {a: P.FIXED_LIFE_YEARS["tunnel" if a == "underground" else "elevated" if a == "bridge" else "brt" if mode in ("bus", "brt") else "at_grade"] for a in shares}
+        annuity = sum(sh * _annuity(life[a]) for a, sh in shares.items())
+        rates[mode] = {
+            "op_hour": fn.get("usd_per_vehicle_hour", 0.0), "op_km": fn.get("usd_per_vehicle_km", 0.0),   # PPP dollars: the page multiplies by `price_level` for market money
+            "build_km": build_km, "build_stop": build_stop, "build_annuity": annuity, "stop_annuity": _annuity(P.FIXED_LIFE_YEARS["station"]),
+            "maint_km": sum(sh * infrastructure_maintenance(mode, a, 1.0, "US") for a, sh in shares.items()),
+            "vehicle": vehicle_cost(mode) * 1e6, "vehicle_annuity": _annuity(P.VEHICLE_LIFE_YEARS[mode]), "hours_per_vehicle_day": service_hours_per_day(mode),
+        }
+    return {"modes": rates, "price_level": P.price_level(country), "mean_income": P.mean_income(country, region)}

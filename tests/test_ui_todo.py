@@ -174,10 +174,10 @@ def t13_col_info(b, url, kind):
         n = pg.evaluate("document.querySelectorAll('#statsPanel .colInfoBtn').length")
         check(f"13 info buttons in the {tab} tab", n >= minimum, n)
         if tab == "Census" and n:
-            vis = pg.evaluate("""() => { const bs = [...document.querySelectorAll('#statsTab_anova .colInfoBtn')].filter(x => x.offsetParent);
+            vis = pg.evaluate("""() => { const bs = [...document.querySelectorAll('#statsTab_correlation .colInfoBtn')].filter(x => x.offsetParent);
               return bs.slice(0, 40).map(x => x.parentElement.textContent.trim()); }""")
             check("13 census panel rows carry an 'i' (visible rows: %s)" % vis[:3], len(vis) >= 1, vis)
-            btn = pg.locator("#statsTab_anova .colInfoBtn:visible").first
+            btn = pg.locator("#statsTab_correlation .colInfoBtn:visible").first
             btn.click()
             pg.wait_for_timeout(400)
             panel = pg.evaluate("(() => { const p = document.getElementById('colInfoPanel'); return p && p.style.display === 'block' ? p.innerText : null; })()")
@@ -325,9 +325,9 @@ def t30_simplified_columns(b, url, kind):
     check("3 election parties: at most 4 per election in the simplified list %s" % {k: len(v) for k, v in groups.items()}, all(len(v) <= 4 for v in groups.values()))
     pg.click("#statsButton"); pg.wait_for_timeout(800)
     pg.locator("#statsPanel button", has_text="Census").first.click(); pg.wait_for_timeout(2500)
-    n0 = pg.evaluate("document.querySelectorAll('#statsTab_anova > div > div').length")
+    n0 = pg.evaluate("document.querySelectorAll('#statsTab_correlation > div > div').length")
     pg.locator("#extCensusCheck").check(); pg.wait_for_timeout(2500)
-    n1 = pg.evaluate("document.querySelectorAll('#statsTab_anova > div > div').length")
+    n1 = pg.evaluate("document.querySelectorAll('#statsTab_correlation > div > div').length")
     check("30 'Extended census' reveals more census rows (%d -> %d)" % (n0, n1), n1 >= n0 and (n1 > n0 or len(S["simple"]) >= total), (n0, n1))
     pg.locator("#extCensusCheck").uncheck(); pg.wait_for_timeout(500)
     # dropdown order + filtering: open the regression field dropdown
@@ -376,7 +376,7 @@ def t34_presentation(b, url, kind):
     check("36 'Copy presentation link' button in the normal view", pg.evaluate("!!document.getElementById('copyPresentationLink')") and "present=1" in link, link)
     pg.close()
     c = open_page(b, url).evaluate("window.__mainMap.getCenter().toArray()")
-    q = "?present=1&shape=circles&badges=1&z=11&lat=%f&lng=%f&tab=regression&alpha=0.6" % (c[1], c[0])
+    q = "?present=1&shape=circles&badges=1&z=11&lat=%f&lng=%f&tab=potential&alpha=0.6" % (c[1], c[0])
     pg = open_page(b, url + q)
     pg.wait_for_timeout(7000)
     r = pg.evaluate("""() => ({pres: document.body.classList.contains('presentation'), body: getComputedStyle(document.getElementById('layer-switcher-body')).display,
@@ -384,7 +384,7 @@ def t34_presentation(b, url, kind):
        panel: getComputedStyle(document.getElementById('statsPanel')).display, tab: window.__statsTab,
        alpha: document.getElementById('shapeOpacitySlider').value, noscroll: (() => { const p = document.getElementById('statsPanel'); return getComputedStyle(p).overflow; })(),
        ctrl: getComputedStyle(document.querySelector('.maplibregl-ctrl-top-left')).display, cmap: !!document.getElementById('mapLegend') && getComputedStyle(document.getElementById('mapLegend')).display !== 'none'})""")
-    check("36 URL params: shape, zoom, tab, alpha applied", r["shape"] == "circles" and r["z"] == 11 and r["panel"] != "none" and r["tab"] == "regression" and r["alpha"] == "60", r)
+    check("36 URL params: shape, zoom, tab, alpha applied", r["shape"] == "circles" and r["z"] == 11 and r["panel"] != "none" and r["tab"] == "potential" and r["alpha"] == "60", r)
     check("36 presentation chrome: layer controls hidden, colormap legend kept, no scrolling", r["pres"] and r["body"] == "none" and r["cmap"] and r["noscroll"] == "hidden" and r["ctrl"] == "none", r)
     pg.screenshot(path=os.path.join(tempfile.gettempdir(), "present_%s.png" % kind))
     pg.close()
@@ -396,9 +396,9 @@ def t35_translated_i(b, url, kind):
     pg = open_page(b, url)
     pg.evaluate("window.__setMapLanguage('es')"); pg.wait_for_timeout(1500)
     pg.click("#statsButton"); pg.wait_for_timeout(800)
-    pg.locator("#statsPanel .statsTabBtn[data-tab=anova]").click(); pg.wait_for_timeout(2500)
+    pg.locator("#statsPanel .statsTabBtn[data-tab=correlation]").click(); pg.wait_for_timeout(2500)
     pg.evaluate("window.__colInfoScan()")
-    n = pg.evaluate("document.querySelectorAll('#statsTab_anova .colInfoBtn').length")
+    n = pg.evaluate("document.querySelectorAll('#statsTab_correlation .colInfoBtn').length")
     check("13 'i' buttons also next to translated (Spanish) column labels", n >= 3, n)
     pg.close()
 

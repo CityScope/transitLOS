@@ -96,6 +96,10 @@ _DERIVED = {
     "losAtWorkplacesResidentsMean": "Transit service at workplaces: for the people who live in this area, the average level of service (0-100) at the places "
                                     "where they work, weighted by the number of commuters on each home-work flow (origin-destination commuting data). "
                                     "High values mean residents' jobs are where transit is good.",
+    "commuteTimeResidentsMedian": "Median one-way commute time (minutes) of the people who live in the area, read from the census travel-time bands.",
+    "commuteDistanceResidentsMedian": "Median straight-line home-to-work distance (km) of the people who live in the area, from the origin-destination commuting data.",
+    "commuteDistanceWorkersMedian": "Median straight-line home-to-work distance (km) of the people who work in the area.",
+    "commuteSpeedResidents": "Commute speed (km/h) of the area's residents: median commute distance divided by median commute time (not the median of individual speeds).",
     "commuteTimeResidentsMean": "Average one-way commute time (minutes) of the people who live in the area, from the origin-destination commuting data.",
     "commuteTimeWorkersMean": "Average one-way commute time (minutes) of the people who work in the area, from the origin-destination commuting data.",
     "commuteDistanceResidentsMean": "Average straight-line commute distance (km) from the area's homes to its residents' workplaces (origin-destination data).",
@@ -126,17 +130,29 @@ _DERIVED = {
     "gba_buildingFootprintMedian": "Median building footprint (m2) in the cell (GlobalBuildingAtlas).",
     "gba_builtFloorAreaMax": "Largest building floor area (m2) in the cell (GlobalBuildingAtlas, footprint x height / 3).",
     "gba_builtFloorAreaMedian": "Median building floor area (m2) in the cell (GlobalBuildingAtlas, footprint x height / 3).",
-    "pop_density_1km": "Residents per km2 within 1 km of the cell: the population of all H3 cells whose centres lie within 1 km of this cell's centre, "
+    "population_per_km2_buffer_1km": "Residents per km2 within 1 km of the cell: the population of all H3 cells whose centres lie within 1 km of this cell's centre, "
                        "divided by their area. A smoother density that describes the neighbourhood rather than the single cell.",
-    "pop_density_500m": "Residents per km2 within 500 m of the cell: the population of all H3 cells whose centres lie within 500 m of this cell's centre, "
+    "population_per_km2_buffer_500m": "Residents per km2 within 500 m of the cell: the population of all H3 cells whose centres lie within 500 m of this cell's centre, "
                         "divided by their area. On census areas: the residents-weighted mean of their cells' values.",
-    "pop_density_2km": "Residents per km2 within 2 km of the cell: the population of all H3 cells whose centres lie within 2 km of this cell's centre, "
+    "population_per_km2_buffer_2km": "Residents per km2 within 2 km of the cell: the population of all H3 cells whose centres lie within 2 km of this cell's centre, "
                        "divided by their area. On census areas: the residents-weighted mean of their cells' values.",
-    "pop_density_3km": "Residents per km2 within 3 km of the cell: the population of all H3 cells whose centres lie within 3 km of this cell's centre, "
+    "worldpop_population_per_km2_buffer_500m": "Residents per km2 within 500 m of the cell, computed from WorldPop (the same buffer as population_per_km2_buffer_500m, which uses the best census population of the place).",
+    "worldpop_population_per_km2_buffer_1km": "Residents per km2 within 1 km of the cell, computed from WorldPop (the same buffer as population_per_km2_buffer_1km, which uses the best census population of the place).",
+    "worldpop_population_per_km2_buffer_2km": "Residents per km2 within 2 km of the cell, computed from WorldPop (the same buffer as population_per_km2_buffer_2km, which uses the best census population of the place).",
+    "worldpop_population_per_km2_buffer_3km": "Residents per km2 within 3 km of the cell, computed from WorldPop (the same buffer as population_per_km2_buffer_3km, which uses the best census population of the place).",
+    "worldpop_population_per_km2_buffer_4km": "Residents per km2 within 4 km of the cell, computed from WorldPop (the same buffer as population_per_km2_buffer_4km, which uses the best census population of the place).",
+    "worldpop_population_per_km2_buffer_5km": "Residents per km2 within 5 km of the cell, computed from WorldPop (the same buffer as population_per_km2_buffer_5km, which uses the best census population of the place).",
+    "gba_population_per_km2_buffer_500m": "Residents per km2 within 500 m of the cell, computed from the Global Building Atlas built-surface population (the same buffer as population_per_km2_buffer_500m, which uses the best census population of the place).",
+    "gba_population_per_km2_buffer_1km": "Residents per km2 within 1 km of the cell, computed from the Global Building Atlas built-surface population (the same buffer as population_per_km2_buffer_1km, which uses the best census population of the place).",
+    "gba_population_per_km2_buffer_2km": "Residents per km2 within 2 km of the cell, computed from the Global Building Atlas built-surface population (the same buffer as population_per_km2_buffer_2km, which uses the best census population of the place).",
+    "gba_population_per_km2_buffer_3km": "Residents per km2 within 3 km of the cell, computed from the Global Building Atlas built-surface population (the same buffer as population_per_km2_buffer_3km, which uses the best census population of the place).",
+    "gba_population_per_km2_buffer_4km": "Residents per km2 within 4 km of the cell, computed from the Global Building Atlas built-surface population (the same buffer as population_per_km2_buffer_4km, which uses the best census population of the place).",
+    "gba_population_per_km2_buffer_5km": "Residents per km2 within 5 km of the cell, computed from the Global Building Atlas built-surface population (the same buffer as population_per_km2_buffer_5km, which uses the best census population of the place).",
+    "population_per_km2_buffer_3km": "Residents per km2 within 3 km of the cell: the population of all H3 cells whose centres lie within 3 km of this cell's centre, "
                        "divided by their area. On census areas: the residents-weighted mean of their cells' values.",
-    "pop_density_4km": "Residents per km2 within 4 km of the cell: the population of all H3 cells whose centres lie within 4 km of this cell's centre, "
+    "population_per_km2_buffer_4km": "Residents per km2 within 4 km of the cell: the population of all H3 cells whose centres lie within 4 km of this cell's centre, "
                        "divided by their area. On census areas: the residents-weighted mean of their cells' values.",
-    "pop_density_5km": "Residents per km2 within 5 km of the cell: the population of all H3 cells whose centres lie within 5 km of this cell's centre, "
+    "population_per_km2_buffer_5km": "Residents per km2 within 5 km of the cell: the population of all H3 cells whose centres lie within 5 km of this cell's centre, "
                        "divided by their area. On census areas: the residents-weighted mean of their cells' values.",
     "pop_density": "Residents per km2 of the cell or area.",
     "population_density": "Census residents per km2 of the cell or area.",
@@ -201,6 +217,9 @@ def _derived_or_global(col: str, logical: str, source: str) -> Optional[str]:
     return None
 
 
+_BUFFER = re.compile(r"^(?P<base>.+)_per_km2_buffer_(?P<r>\d+(?:m|km))$")
+
+
 def describe_column(col: str, label: str, source: str = "", logical: Optional[str] = None) -> str:
     """One sentence saying what `col` (shown as `label`, from `source`) holds.
 
@@ -213,6 +232,11 @@ def describe_column(col: str, label: str, source: str = "", logical: Optional[st
     Returns:
         The sentence.
     """
+    m = _BUFFER.match(col)   # <column>_per_km2_buffer_<radius>: any count column summed within the radius, per km2
+    if m:
+        base = m.group("base").replace("_", " ")
+        src = {"worldpop population": "the WorldPop population", "gba population": "the Global Building Atlas population estimate", "population": "the best census population"}.get(base, base)
+        return f"{src[0].upper() + src[1:]} per km2 within {m.group('r')} of the cell: the sum over the cells whose centres lie within that radius, divided by the area of those cells."
     logical = logical or col
     for key in (logical, col):
         if key in _KNOWN:

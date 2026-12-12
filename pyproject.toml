@@ -47,6 +47,9 @@ where = ["src"]
 transitlos = ["i18n/*.json", "i18n/*.md", "flex/frontend/*"]
 
 [project.optional-dependencies]
+# transitlos.stats and transitlos.scoring.share_models (also install pycensus[stats]); lightgbm / shap only for the statistical-model benchmark.
+stats = ["scikit-learn>=1.4", "duckdb>=1.0"]
+stats-boosting = ["transitlos[stats]", "lightgbm>=4.0", "shap>=0.45"]
 # GPU is OPTIONAL: nothing here is installed by default and every code path falls back to the CPU when CuPy / a CUDA device is missing (TRANSITLOS_DEVICE=cpu forces it).
 gpu = ["cupy-cuda12x>=13.0"]
 # RAPIDS (cuDF / cuGraph) is big and pins its own dependency versions: install it in a SEPARATE environment, e.g.

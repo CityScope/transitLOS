@@ -539,12 +539,15 @@ ADDRESS_HTML = """
 
 ADDRESS_JS = r"""
 (function() {
-  var DEF_ZOOM = __ZOOM__, DEF_COUNTRY = '__COUNTRY__', map = window.__mainMap, marker = null, timer = null, seq = 0;
+  var DEF_ZOOM = __ZOOM__, DEF_COUNTRY = '__COUNTRY__', DEF_BBOX = __BBOX__, map = window.__mainMap, marker = null, timer = null, seq = 0;
   var form = document.getElementById('__FORM__'), input = document.getElementById('__INPUT__'), msg = document.getElementById('__MSG__');
   if (!form || !input || !map) return;
   // a page can override the defaults at any time (the US map: zoom 6, US results only)
   function zoom() { return window.__addressZoom || DEF_ZOOM; }
   function country() { return window.__addressCountry !== undefined ? window.__addressCountry : DEF_COUNTRY; }
+  // Addresses are looked up in the area of the study ([west, south, east, north], the study area with a margin) and, failing that, in its country: never elsewhere.
+  function bbox() { return window.__addressBbox !== undefined ? window.__addressBbox : DEF_BBOX; }
+  function inBox(lng, lat) { var b = bbox(); return !b || (lng >= b[0] && lng <= b[2] && lat >= b[1] && lat <= b[3]); }
   var list = document.createElement('div');
   list.style.cssText = 'display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.3);z-index:20;max-height:240px;overflow-y:auto;font:12px sans-serif;min-width:260px;';
   if (getComputedStyle(form).position === 'static') form.style.position = 'relative';
@@ -567,10 +570,13 @@ ADDRESS_JS = r"""
   }
   function suggest(q) {
     var id = ++seq;
-    var url = 'https://photon.komoot.io/api/?limit=6&q=' + encodeURIComponent(q) + (country() === 'us' ? '&bbox=-180,15,-60,72' : '');
+    var b = bbox(), url = 'https://photon.komoot.io/api/?limit=8&q=' + encodeURIComponent(q) + (b ? '&bbox=' + b.join(',') : country() === 'us' ? '&bbox=-180,15,-60,72' : '');
     fetch(url).then(function(r) { return r.json(); }).then(function(res) {
       if (id !== seq || !input.value.trim()) return;
-      var feats = (res.features || []).filter(function(f) { return country() !== 'us' || !f.properties || f.properties.countrycode === 'US'; });
+      var feats = (res.features || []).filter(function(f) {
+        var c = f.geometry && f.geometry.coordinates; if (c && !inBox(c[0], c[1])) return false;
+        return country() !== 'us' || !f.properties || f.properties.countrycode === 'US';
+      }).slice(0, 6);
       if (!feats.length) { hide(); return; }
       list.innerHTML = '';
       feats.forEach(function(f) {
@@ -598,11 +604,15 @@ ADDRESS_JS = r"""
     var q = input.value.trim();
     if (!q) { clearMarker(); msg.textContent = ''; return; }
     msg.style.color = '#666'; msg.textContent = '...';
-    fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1' + (country() ? '&countrycodes=' + country() : '') + '&q=' + encodeURIComponent(q), {headers: {'Accept': 'application/json'}})
-      .then(function(r) { return r.json(); })
+    var base = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=' + encodeURIComponent(q), b = bbox();
+    var ask = function(url) { return fetch(url, {headers: {'Accept': 'application/json'}}).then(function(r) { return r.json(); }); };
+    // first inside the study area (bounded), else anywhere in the country; a result outside the area is only taken if it is in the country
+    (b ? ask(base + '&viewbox=' + [b[0], b[3], b[2], b[1]].join(',') + '&bounded=1') : Promise.resolve([]))
+      .then(function(res) { return res.length ? res : ask(base + (country() ? '&countrycodes=' + country() : '')); })
       .then(function(res) {
         if (!res.length) { msg.style.color = '#b00'; msg.textContent = 'Not found'; return; }
-        goTo(parseFloat(res[0].lon), parseFloat(res[0].lat), res[0].display_name);
+        var inside = res.filter(function(r) { return inBox(parseFloat(r.lon), parseFloat(r.lat)); })[0] || res[0];
+        goTo(parseFloat(inside.lon), parseFloat(inside.lat), inside.display_name);
       })
       .catch(function() { msg.style.color = '#b00'; msg.textContent = 'Search failed'; });
   });
@@ -610,7 +620,7 @@ ADDRESS_JS = r"""
 """
 
 
-def address_js(zoom, form="addressSearch", inp="addressInput", msg="addressMsg", country="us") -> str:
+def address_js(zoom, form: str="addressSearch", inp: str="addressInput", msg: str="addressMsg", country: str="us", bbox=None) -> str:
     """The address search script (suggestions as you type via Photon, OSM Nominatim on Go, marker cleared with the box).
 
     Args:
@@ -618,9 +628,10 @@ def address_js(zoom, form="addressSearch", inp="addressInput", msg="addressMsg",
         form: Form element id.
         inp: Input element id.
         msg: Message element id.
-        country: Country code that biases the search.
+        country: Two-letter country code (lower case) the search falls back to when nothing is found in the study area.
+        bbox: ``[west, south, east, north]`` of the study area (with a margin): suggestions and the search look there first; None = the country only.
     """
-    return (ADDRESS_JS.replace("__ZOOM__", str(zoom)).replace("__COUNTRY__", country)
+    return (ADDRESS_JS.replace("__ZOOM__", str(zoom)).replace("__COUNTRY__", country).replace("__BBOX__", json.dumps(bbox))
             .replace("__FORM__", form).replace("__INPUT__", inp).replace("__MSG__", msg))
 
 
