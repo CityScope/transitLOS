@@ -15,7 +15,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
+from typing import Optional, Sequence
 
+#: the control that carries the density of a unit's place (log of residents per km2 within 1 km) and its global centring: curves can depend on it (ModelSpec.density_scale)
+DENSITY_CONTROL, Z_MEAN, Z_SD = "log_density_1km", 7.0, 1.5
 MODES = ("bus", "tram", "rail")
 #: item speeds are clipped per mode (km/h): end-to-end speeds of express / intercity patterns reach 300 km/h
 SPEED_CLIP = {0: (5.0, 70.0), 1: (5.0, 60.0), 2: (10.0, 130.0)}
@@ -41,17 +44,22 @@ class FitData:
     group_names: list = field(default_factory=list)
     control_names: list = field(default_factory=list)
     unit_ids: np.ndarray | None = None
+    boost: np.ndarray | None = None      # extra weight of each unit in the FIT only (None = 1); the held-out scores keep the people weights
+    group_lam: np.ndarray | None = None  # per group, how far its total weight is tempered (1 = every such group equal, 0 = plain people x boost; NaN or None = the fit's default); see `fit.group_weights`
 
     @property
     def n_unit(self) -> int:
+        """Number of units (block groups)."""
         return len(self.y)
 
     @property
     def n_cell(self) -> int:
+        """Number of cells."""
         return len(self.cell_unit)
 
     @property
     def n_group(self) -> int:
+        """Number of groups (metros or places)."""
         return len(self.group_names)
 
     @staticmethod
@@ -59,7 +67,7 @@ class FitData:
         """Areas side by side: cell and unit indices offset, group ids renumbered in order (controls by name, missing = NaN)."""
         names = list(dict.fromkeys(c for p in parts for c in p.control_names))
         co = uo = go = 0
-        cols = {k: [] for k in ("it_cell", "it_mode", "it_h", "it_v", "it_d", "cell_unit", "cell_pop", "y", "n", "weight", "group", "fold", "X", "ids")}
+        cols = {k: [] for k in ("it_cell", "it_mode", "it_h", "it_v", "it_d", "cell_unit", "cell_pop", "y", "n", "weight", "group", "fold", "X", "ids", "boost", "lam")}
         gnames = []
         for p in parts:
             cols["it_cell"].append(p.it_cell.astype(np.int64) + co)
@@ -71,6 +79,8 @@ class FitData:
             for j, c in enumerate(p.control_names):
                 X[:, names.index(c)] = p.X[:, j]
             cols["X"].append(X)
+            cols["boost"].append(np.ones(p.n_unit) if p.boost is None else p.boost)
+            cols["lam"].append(np.full(p.n_group, np.nan) if p.group_lam is None else p.group_lam)
             cols["ids"].append(p.unit_ids if p.unit_ids is not None else np.arange(p.n_unit).astype(str))
             gnames += p.group_names
             co += p.n_cell
@@ -78,7 +88,32 @@ class FitData:
             go += p.n_group
         cat = {k: np.concatenate(v) for k, v in cols.items()}
         return FitData(cat["it_cell"], cat["it_mode"], cat["it_h"], cat["it_v"], cat["it_d"], cat["cell_unit"], cat["cell_pop"], cat["y"], cat["n"],
-                       cat["weight"], cat["group"], cat["fold"], cat["X"], gnames, names, cat["ids"])
+                       cat["weight"], cat["group"], cat["fold"], cat["X"], gnames, names, cat["ids"], cat["boost"], cat["lam"])
+
+    def aggregate(self, key: np.ndarray) -> "FitData":
+        """Units with the same ``key`` (within a group) merged into one: transit and sample counts and people summed, controls and boost averaged by people, the cells of all of them kept.
+
+        A coarser outcome area (tract, neighbourhood, district) has far less sampling noise than the survey or census units it is made of; the service
+        term of the merged unit is the population-weighted mean of its cells' scores, as for any unit.
+        """
+        key = np.asarray(key).astype(str)
+        _, first, inv = np.unique(np.char.add(self.group.astype(str), "|" + key), return_index=True, return_inverse=True)
+        k = len(first)
+        w = np.where(np.isfinite(self.weight) & (self.weight > 0), self.weight, 1.0)
+        tot = np.bincount(inv, weights=w, minlength=k)
+
+        def wmean(a: np.ndarray) -> np.ndarray:
+            ok = np.isfinite(a)
+            num = np.bincount(inv, weights=np.where(ok, a, 0.0) * w, minlength=k)
+            den = np.bincount(inv, weights=ok * w, minlength=k)
+            return np.where(den > 0, num / np.where(den > 0, den, 1.0), np.nan)
+
+        X = np.column_stack([wmean(self.X[:, j]) for j in range(self.X.shape[1])]) if self.X.shape[1] else np.zeros((k, 0))
+        boost = None if self.boost is None else np.nan_to_num(wmean(self.boost), nan=1.0)
+        ids = np.asarray(key)[first]
+        return FitData(self.it_cell, self.it_mode, self.it_h, self.it_v, self.it_d, inv[self.cell_unit].astype(np.int64), self.cell_pop,
+                       np.bincount(inv, weights=self.y, minlength=k), np.bincount(inv, weights=self.n, minlength=k), np.bincount(inv, weights=self.weight, minlength=k),
+                       self.group[first], self.fold[first], X, list(self.group_names), list(self.control_names), ids, boost, self.group_lam)
 
     def select_groups(self, keep: list[str]) -> "FitData":
         """The named areas only (re-indexed)."""
@@ -86,7 +121,7 @@ class FitData:
         um = np.isin(self.group, gi)
         return self.select_units(um, group_names=keep, group_map={g: i for i, g in enumerate(gi)})
 
-    def select_units(self, um: np.ndarray, group_names=None, group_map=None) -> "FitData":
+    def select_units(self, um: np.ndarray, group_names: Optional[Sequence[str]]=None, group_map=None) -> "FitData":
         """The units in mask `um`, their cells and items (re-indexed)."""
         um = np.asarray(um, bool)
         new_u = np.full(self.n_unit, -1, np.int64)
@@ -100,7 +135,49 @@ class FitData:
             g = np.array([group_map[int(x)] for x in g], np.int64)
         return FitData(new_c[self.it_cell[im]], self.it_mode[im], self.it_h[im], self.it_v[im], self.it_d[im], new_u[self.cell_unit[cm]],
                        self.cell_pop[cm], self.y[um], self.n[um], self.weight[um], g, self.fold[um], self.X[um],
-                       list(group_names or self.group_names), list(self.control_names), None if self.unit_ids is None else self.unit_ids[um])
+                       list(group_names or self.group_names), list(self.control_names), None if self.unit_ids is None else self.unit_ids[um], None if self.boost is None else self.boost[um],
+                       self._group_lam_of(group_map))
+
+    def _group_lam_of(self, group_map) -> Optional[np.ndarray]:
+        """The groups' tempering after the groups are renumbered by ``group_map`` ({old index: new index}); unchanged without one."""
+        if self.group_lam is None or group_map is None:
+            return self.group_lam
+        out = np.full(len(set(group_map.values())), np.nan)
+        for old, new in group_map.items():
+            out[new] = self.group_lam[old]
+        return out
+
+    @property
+    def fit_weight(self) -> np.ndarray:
+        """Weight of each unit in the fit: its people times its ``boost``."""
+        return self.weight if self.boost is None else self.weight * self.boost
+
+    def unserved_share(self) -> np.ndarray:
+        """Share of each unit's people in cells with no service item at all."""
+        has = np.zeros(self.n_cell, bool)
+        has[self.it_cell] = True
+        num = np.bincount(self.cell_unit, weights=self.cell_pop * ~has, minlength=self.n_unit)
+        return num / np.maximum(np.bincount(self.cell_unit, weights=self.cell_pop, minlength=self.n_unit), 1e-12)
+
+    def bad_share(self, h_max: float = 30.0, d_max: float = 1000.0) -> np.ndarray:
+        """Share of each unit's people in cells with no service item within ``d_max`` metres that comes at most ``h_max`` minutes apart (no service counts as bad)."""
+        best = np.full(self.n_cell, np.inf)
+        ok = (self.it_d <= d_max) & np.isfinite(self.it_h)
+        np.minimum.at(best, self.it_cell[ok], self.it_h[ok])
+        bad = np.bincount(self.cell_unit, weights=self.cell_pop * (best > h_max), minlength=self.n_unit)
+        return bad / np.maximum(np.bincount(self.cell_unit, weights=self.cell_pop, minlength=self.n_unit), 1e-12)
+
+    def service_ramp(self, h0: float = 10.0, h1: float = 20.0, d_max: float = 1000.0) -> np.ndarray:
+        """Mean over each unit's people of a ramp of the best headway at their cell: 0 up to ``h0`` minutes, 1 from ``h1`` on, linear between (no service counts as 1).
+
+        Used to let a donor's units inform the curves only where service is as bad as the ramp says: not at all up to ``h0``, fully beyond ``h1``, gradually in between.
+        """
+        best = np.full(self.n_cell, np.inf)
+        ok = (self.it_d <= d_max) & np.isfinite(self.it_h)
+        np.minimum.at(best, self.it_cell[ok], self.it_h[ok])
+        r = np.clip((np.where(np.isfinite(best), best, h1) - h0) / (h1 - h0), 0.0, 1.0)
+        num = np.bincount(self.cell_unit, weights=self.cell_pop * r, minlength=self.n_unit)
+        return num / np.maximum(np.bincount(self.cell_unit, weights=self.cell_pop, minlength=self.n_unit), 1e-12)
 
     def with_items(self, it_cell, it_mode, it_h, it_v, it_d) -> "FitData":
         """The same units and cells with other service items (a scenario: faster, more frequent or new service)."""
@@ -108,23 +185,36 @@ class FitData:
         d.it_cell, d.it_mode, d.it_h, d.it_v, d.it_d = (np.asarray(a) for a in (it_cell, it_mode, it_h, it_v, it_d))
         return d
 
-    def tensors(self, dev="cpu") -> "Tensors":
+    def tensors(self, dev: str="cpu") -> "Tensors":
+        """The data as torch tensors on device ``dev``."""
         return Tensors(self, dev)
+
+
+#: an item is no service when its headway is at least FAR_H minutes and it is more than FAR_D metres away, or its headway is at least VERY_FAR_H minutes and it is more than MID_D metres away
+FAR_H, FAR_D, VERY_FAR_H, MID_D = 60.0, 1000.0, 120.0, 500.0
 
 
 class Tensors:
     """FitData on the device; items sorted by cell (the per-cell maximum is a segment maximum)."""
 
-    def __init__(self, d: FitData, dev):
+    def __init__(self, d: FitData, dev) -> None:
+        """Move the fit data ``d`` to the device ``dev``."""
         import torch
 
+        usable = ~(((d.it_h >= FAR_H) & (d.it_d > FAR_D)) | ((d.it_h >= VERY_FAR_H) & (d.it_d > MID_D)))   # an item too slow and too far away is no service: cells left with none are the base cells
         o = np.argsort(d.it_cell, kind="stable")
+        o = o[usable[o]]
         T = lambda a, dt=torch.float32: torch.as_tensor(np.ascontiguousarray(a), dtype=dt, device=dev)  # noqa: E731
         self.it_cell, self.it_mode = T(d.it_cell[o], torch.long), T(d.it_mode[o], torch.long)
         self.it_h, self.it_v, self.it_d = T(d.it_h[o]), T(d.it_v[o]), T(d.it_d[o])
         self.cell_unit, self.cell_pop = T(d.cell_unit, torch.long), T(d.cell_pop)
+        self.cell_z = None
+        if DENSITY_CONTROL in d.control_names:   # standardised log density of the cell's unit (the same constants everywhere, so places are comparable)
+            z = (d.X[:, d.control_names.index(DENSITY_CONTROL)] - Z_MEAN) / Z_SD
+            self.cell_z = T(np.nan_to_num(z)[d.cell_unit])
         self.y, self.n = T(d.y, torch.float64), T(np.maximum(d.n, 1e-6), torch.float64)
         self.group = T(d.group, torch.long)
+        self.group_lam = None if d.group_lam is None else T(d.group_lam, torch.float64)
         self.n_unit, self.n_cell, self.n_group = d.n_unit, d.n_cell, d.n_group
         self.unit_pop = torch.zeros(self.n_unit, device=dev).index_add(0, self.cell_unit, self.cell_pop).clamp(min=1e-9)
         self.dev = dev
@@ -208,7 +298,7 @@ def spatial_folds(lon: np.ndarray, lat: np.ndarray, k: int = 5, seed: int = 0) -
     return np.array([int(np.where(order == c)[0][0]) % k for c in lab], np.int64)
 
 
-def control_columns(d: FitData, names: list[str], per_group: bool = True, min_share: float = 0.5) -> tuple[np.ndarray, list[str]]:
+def control_columns(d: FitData, names: list[str], per_group: bool = True, min_share: float = 0.5, classes: list | None = None) -> tuple[np.ndarray, list[str]]:
     """Controls standardised within each group (a missing value or a control a group lacks = its mean, 0 after standardising). With
     `per_group` each group has columns of its own (`group:control`, 0 in the other groups: every group its own coefficients); otherwise one column
     per control (one shared coefficient). A control a group has for under `min_share` of its units is left out of that group."""
@@ -228,10 +318,11 @@ def control_columns(d: FitData, names: list[str], per_group: bool = True, min_sh
                 cols.append(z)
                 out.append(f"{gname}:{c}")
             else:
-                j = out.index(c) if c in out else None
+                key = c if classes is None else f"{classes[g]}:{c}"
+                j = out.index(key) if key in out else None
                 if j is None:
                     cols.append(z)
-                    out.append(c)
+                    out.append(key)
                 else:
                     cols[j] = cols[j] + z
     return (np.column_stack(cols) if cols else np.zeros((d.n_unit, 0))), out

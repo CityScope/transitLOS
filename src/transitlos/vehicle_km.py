@@ -169,9 +169,20 @@ def vehicle_km_by_area(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, t
         areas_metric: Areas in a metric CRS.
         to_metric: Transformer from EPSG:4326 to that CRS.
     """
+    return km_inside(gtfs_dir, active_trips(gtfs_dir, day), areas_metric, to_metric)
+
+
+def km_inside(gtfs_dir: Path, trips: pl.DataFrame, areas_metric: gpd.GeoSeries, to_metric: pyproj.Transformer) -> Tuple[np.ndarray, np.ndarray]:
+    """`(vehicle_km, trip_runs)` of the given active trips (``active_trips`` columns) inside each area.
+
+    Args:
+        gtfs_dir: Unzipped GTFS folder.
+        trips: ``trip_id, runs, shape_id`` of the trips to count (any subset of ``active_trips``).
+        areas_metric: Areas in a metric CRS.
+        to_metric: Transformer from EPSG:4326 to that CRS.
+    """
     n = len(areas_metric)
     km, runs_in = np.zeros(n), np.zeros(n)
-    trips = active_trips(gtfs_dir, day)
     if not len(trips):
         return km, runs_in
     coords, weights = _lines_and_weights(gtfs_dir, trips)

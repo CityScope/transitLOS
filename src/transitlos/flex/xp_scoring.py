@@ -33,7 +33,8 @@ class XPData:
         xp: Array library; ``None`` = :func:`backend`.
         chunk_cells: Cells per chunk (memory).
     """
-    def __init__(self, subs, nbg, xp=None, chunk_cells=None):
+    def __init__(self, subs, nbg, xp=None, chunk_cells=None) -> None:
+        """Prepare the item tables ``subs`` of ``nbg`` block groups on the array backend ``xp``, in chunks of ``chunk_cells``."""
         self.xp = xp or backend()
         self.nbg = nbg
         xp = self.xp

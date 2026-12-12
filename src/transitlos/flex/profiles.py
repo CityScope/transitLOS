@@ -291,7 +291,7 @@ def state_candidates(gtfs_dirs: Sequence[Path], state_aoi, log=print, stops_sink
     in_window, fallback = split_feeds_by_window(list(gtfs_dirs), state_aoi)
     frames = []
 
-    def one(dirs, fallback_feed=False):
+    def one(dirs, fallback_feed: bool=False):
         if fallback_feed:   # no service in the shared window: alone, on its own typical weekday
             feed = Feed(gtfs_dirs=[str(d) for d in dirs], aoi=state_aoi, stop_group_distance=STOP_GROUP_M)
             day = feed.get_representative_date(date_type="weekday")
@@ -383,3 +383,23 @@ def select(cand: pd.DataFrame, cfg: core.Config = core.Config(), params: ScorePa
     stations = stations[keep].reset_index(drop=True)
     stations["cutoff_json"] = [",".join(f"{c:g}" for c in row[m >= 0]) for row, m in zip(cut[keep], mode[keep])]
     return stations, prof, cut[keep]
+
+
+def save_routes(parts: list, files: list, log=print) -> None:
+    """The map editor's route data of every feed group (``state_candidates(routes_sink=...)`` items) as three parquet files: departures, routes, route shapes.
+
+    Args:
+        parts: ``(departures, routes, shapes)`` per feed group.
+        files: The three target paths, in that order.
+        log: Progress sink.
+    """
+    import geopandas as gpd
+
+    dep = pd.concat([p[0] for p in parts], ignore_index=True) if parts else pd.DataFrame(
+        columns=["departure_time", "route_id", "sector", "rank", "dist_m", "time_s", "station_lat", "station_lon"])
+    rt = pd.concat([p[1] for p in parts], ignore_index=True) if parts else pd.DataFrame(columns=["route_id", "mode"])
+    sh = [p[2] for p in parts if len(p[2])]
+    shp = gpd.GeoDataFrame(pd.concat(sh, ignore_index=True), geometry="geometry", crs=4326) if sh else gpd.GeoDataFrame(
+        {"route_id": [], "n_trips": []}, geometry=[], crs=4326)
+    dep.to_parquet(files[0]); rt.to_parquet(files[1]); shp.to_parquet(files[2])
+    log(f"route data: {len(rt)} routes, {len(dep)} departures, {len(shp)} shapes")

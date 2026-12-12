@@ -10,6 +10,8 @@ Re-exports:
     walk_decay: the walk-access decay D(t; stop_score) (`walk_access.py`).
     walk_time_for_decay: closed-form inverse of walk_decay.
     accessibility_score: stop_score * walk_decay(...) = PTLOS (`accessibility_score.py`).
+
+Not re-exported (heavier dependencies; import explicitly): `share_models` (statistical-model benchmark of the curves: held-out boosting of the transit share, block ablation).
 """
 
 from .accessibility_score import accessibility_score

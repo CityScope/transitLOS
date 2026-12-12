@@ -28,7 +28,7 @@ _TOPICS = [  # (topic, regex, how many to keep)
     ("age", r"age_|_age|elderly|young|children", 1),
 ]
 _PARTY = re.compile(r"^(?P<prefix>.*elec_(?:national|state|municipal)_\d{4})_party_(?P<party>.+?)_(?P<kind>votes|share)$")
-_ALWAYS = {"population", "level_of_service", "pop_density", "pop_density_500m", "pop_density_1km", "pop_density_2km", "pop_density_3km", "pop_density_4km", "pop_density_5km", "pop_jobs_density", "jobs_share"}
+_ALWAYS = {"population", "urbanization_smod", "level_of_service", "pop_density", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km", "pop_jobs_density", "jobs_share", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km"}
 
 
 def _wcorr2(x, y, w):
@@ -134,14 +134,38 @@ def top_parties(gdf, max_parties: int = 4, min_share: float = 0.05) -> set:
 
 
 _LEVELS = ("national", "state", "municipal")
+TIERS = ("world", "country", "local")   # where a column's name is understood: every country (global schema), the map's country, only a region / place
+_LOCAL = re.compile(r"(^|_)elec_(state|municipal)_|_(senate|governor)_")
+
+
+def world_names() -> frozenset:
+    """Feature names of the global schema (the columns every country shares)."""
+    try:
+        from pycensus.canonical import global_feature_names
+        return frozenset(global_feature_names())
+    except Exception:  # noqa: BLE001 -- a map built without pycensus has no worldwide names
+        return frozenset()
+
+
+def column_tier(col: str, world: frozenset) -> str:
+    """Tier of a column: ``world`` (global-schema name, or a derived one such as the density of people and jobs), ``local`` (state / municipal
+    elections and their parties) or ``country`` (the rest: the national sources of the map's country).
+
+    Args:
+        col: Column name.
+        world: Global-schema feature names (``world_names()``).
+    """
+    if col in world or re.match(r"^(pop|jobs|pop_jobs|population|worldpop)(_|$)", col) or re.match(r"^elec_(national|state|municipal)_(left|right|other)_share$", col):
+        return "world" if not _LOCAL.search(col) or col in world else "local"
+    return "local" if _LOCAL.search(col) else "country"
 
 
 def _elec(level: str, kind: str, us: bool) -> List[str]:
     """Candidates for one election concept: the global name, the US party names, then the year-labelled columns of the city maps
     (`re:` = regular expression; the latest year wins)."""
-    g = {"left": "left_share", "right": "right_share", "turnout": "turnout_rate"}[kind]
+    g = {"left": "left_share", "right": "right_share", "other": "other_share", "turnout": "turnout_rate"}[kind]
     out = []
-    if us:
+    if us and kind in ("left", "right", "turnout"):
         k = {"left": "democrat_share", "right": "republican_share", "turnout": "turnout"}[kind]
         out += [f"elec_{level}_{k}"] + ([f"2024_president_{k}"] if level == "national" else []) + ([f"2024_senate_{k}"] if level == "state" else [])
     out += [f"elec_{level}_{g}", f"elec_{level}_turnout"] if kind == "turnout" else [f"elec_{level}_{g}"]
@@ -149,125 +173,118 @@ def _elec(level: str, kind: str, us: bool) -> List[str]:
     return out
 
 
+def _tw(name: str, *extra: str) -> List[str]:
+    """A column name with its source-prefixed twins of the usual sources (``ine_``, ``eustat_``, ``worldpop_``)."""
+    return [name, f"ine_{name}", f"eustat_{name}", f"worldpop_{name}", *extra]
+
+
 def template(us: bool) -> List[tuple]:
-    """The fixed simplified template: `(concept, [candidate columns, canonical name first], ...)`; the first candidate present wins.
+    """The fixed simplified template, by topic: `(concept, [candidate columns, canonical name first], ...)`; the first candidate present wins. Every topic has its counts
+    and its shares (a selector takes the kind it needs); where a topic names its groups by data (ethnocultural groups, the density buffer) the groups are picked in
+    `column_select_script`.
 
     Args:
         us: US map (US column names).
     """
     T = [
+        # 1 population
         ("Population", ["population"]),
-        ("Jobs", ["jobs", "jobs_total", "workplaceJobs", "lodes_wac_jobsTotal", "statcan_jobsTotal", "sii_jobsTotal", "ba_jobsTotal"]),
-        ("Population + jobs", ["pop_jobs_total", "populationAndJobs"]),
-        ("Population density", ["population_density", "pop_density", "worldpop_population_density"]),
-        ("Population density within 500 m", ["pop_density_500m"]),
-        ("Population density within 1 km", ["pop_density_1km"]),
-        ("Population density within 2 km", ["pop_density_2km"]),
-        ("Population density within 3 km", ["pop_density_3km"]),
-        ("Population density within 4 km", ["pop_density_4km"]),
-        ("Population density within 5 km", ["pop_density_5km"]),
-        ("Jobs density", ["jobs_density"]),
-        ("Population + jobs density", ["pop_jobs_density", "population_and_jobs_density"]),
-        # counts (2026-11-13: count-only selectors such as Opacity by / Circle size by need them; share selectors ignore them)
-        ("Male population", ["malePopulation", "ine_malePopulation", "worldpop_malePopulation"]),
-        ("Female population", ["femalePopulation", "ine_femalePopulation", "worldpop_femalePopulation"]),
-        ("Population under 18", ["under18Population", "ine_under18Population", "worldpop_under18Population"]),
-        ("Population 65 and over", ["over65Population", "ine_over65Population", "worldpop_over65Population"]),
-        ("University-educated population", ["educationUniversityPopulation", "ine_educationUniversityPopulation"]),
-        ("Foreign-born population", ["foreignBornPopulation", "ine_foreignBornPopulation"]),
-        ("Population in poverty", ["povertyPopulation", "ine_povertyPopulation"]),
-        ("Employed residents", ["employedResidents", "ine_employedResidents"]),
-        ("Households", ["households", "ine_households"]),
-        ("Owner households", ["ownerHouseholds"]),
-        ("Renter households", ["renterHouseholds"]),
-        ("Single-person households", ["singlePersonHouseholds"]),
-        ("Dwellings", ["dwellings", "ine_dwellings"]),
-        ("Buildings", ["buildingCount", "ine_catastro_buildings", "gba_buildingCount"]),
-        ("Built floor area", ["builtFloorArea", "ine_catastro_floor_area_m2_total", "gba_builtFloorArea"]),
-        ("Transit commuters", ["publicTransportCommuters"]),
-        ("Car commuters", ["carCommuters"]),
+        ("Workplaces", ["jobs", "jobs_total", "workplaceJobs", "lodes_wac_jobsTotal", "statcan_jobsTotal", "sii_jobsTotal", "ba_jobsTotal"]),
+        ("Population + workplaces", ["pop_jobs_total", "populationAndJobs"]),
+        ("Male population", _tw("malePopulation")), ("Female population", _tw("femalePopulation")),
+        ("Gender: male share", ["male_share", "worldpop_male_share"]), ("Gender: female share", ["female_share", "worldpop_female_share"]),
+        ("Population under 18", _tw("under18Population")), ("Population 65 and over", _tw("over65Population")),
         ("Age: under 18 share", ["under18_share", "under18Population_share", "worldpop_children_share", "ine_under18Population_share"]),
         ("Age: over 65 share", ["over65_share", "over65Population_share", "worldpop_elderly_share", "ine_over65Population_share"]),
-        ("Gender: male share", ["male_share", "worldpop_male_share"]),
-        ("Gender: female share", ["female_share", "worldpop_female_share"]),
-        ("Education: university share", ["university_share", "educationUniversity_share", "educationUniversityPopulation_share", "bachelors_or_higher_share", "ine_educationUniversityPopulation_share"]),
-        ("Education: basic or less share", ["education_basic_or_less_share", "educationPrimaryOrLess_share", "educationPrimaryOrLessPopulation_share", "less_than_high_school_share", "ine_educationPrimaryOrLessPopulation_share"]),
-        ("Household income", ["median_household_income", "meanHouseholdIncome", "ine_meanHouseholdIncome", "ine_incomeGrossHouseholdMean", "eustat_incomeFamilyMean"]),
-        ("Poverty share", ["poverty_share"]),
-        ("Unemployment rate", ["unemployment_rate"]),
-        ("Labor force participation", ["labor_force_participation_rate"]),
-        ("Ethnicity: minority share", ["minority_ethnicity_share"]),
-        ("Religion: religious share", ["religious_share"]),
-        ("Religion: minority religion share", ["minority_religion_share"]),
-        ("Owner households share", ["owner_households_share"]),
-        ("Renter households share", ["renter_households_share"]),
+        ("Pregnancies", _tw("pregnancies")),
+        ("Urban population", ["urbanPopulation", "worldpop_urbanPopulation"]), ("Urban population share", ["urban_population_share"]),
+        ("Disabled population", _tw("disabledPopulation")), ("Disabled population share", ["disabled_share"]),
+        ("Median age", ["medianAge", "ageMedian", "median_age", "ine_medianAge", "cbs_ageMedian"]),
+        ("Population per km2", ["population_per_km2", "population_density", "pop_density", "worldpop_population_density"]),
+        ("Population per km2 within 500 m", ["population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_500m"]),
+        ("Population per km2 within 1 km", ["population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_1km"]),
+        ("Population per km2 within 2 km", ["population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_2km"]),
+        ("Population per km2 within 3 km", ["population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_3km"]),
+        ("Population per km2 within 4 km", ["population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_4km"]),
+        ("Population per km2 within 5 km", ["population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_5km"]),
+        ("Households", _tw("households")),
+        ("Household size", ["people_per_household", "mean_household_size", "householdSizeMean", "ine_householdSizeMean", "eustat_householdSizeMean", "householdSizeMedian"]),
+        # 2 transport
+        ("Cars per capita", ["cars_per_capita"]),
+        ("Active commute share", ["active_commute_share"]), ("Car commute share", ["car_commute_share"]),
+        ("Public transport commute share", ["transit_commute_share", "public_transport_commute_share", "commute_transit_share"]),
+        ("Car commuters", ["carCommuters"]), ("Public transport commuters", ["publicTransportCommuters"]), ("Walking commuters", ["walkCommuters"]), ("Cycling commuters", ["bikeCommuters"]),
+        ("Median trip time", ["commuteTimeResidentsMedian", "commuteTimeMedian", "tripTimeMedian", "commuteTimeResidentsMean", "commuteTimeMean", "mean_commute_time_minutes"]),
+        ("Median trip speed", ["commuteSpeedResidentsMedian", "commuteSpeedMedian", "tripSpeedMedian", "commuteSpeedResidentsMean", "commuteSpeedResidents", "commuteSpeedMean"]),
+        ("Median trip distance", ["commuteDistanceResidentsMedian", "commuteDistanceMedian", "tripDistanceMedian", "commuteDistanceResidentsMean", "commuteDistanceMean"]),
+        # 3 education
+        ("Primary education or less", _tw("educationPrimaryOrLessPopulation")), ("Secondary education", _tw("educationSecondaryPopulation")),
+        ("University education", _tw("educationUniversityPopulation")), ("Other tertiary education", _tw("educationOtherTertiaryPopulation")),
+        ("Education: basic or less share", ["education_basic_or_less_share", "educationPrimaryOrLess_share", "educationPrimaryOrLessPopulation_share", "less_than_high_school_share"]),
+        ("Education: secondary share", ["education_secondary_share", "educationSecondary_share", "educationSecondaryPopulation_share"]),
+        ("Education: university share", ["university_share", "educationUniversity_share", "educationUniversityPopulation_share", "bachelors_or_higher_share"]),
+        ("Education: other tertiary share", ["education_other_tertiary_share", "educationOtherTertiary_share", "educationOtherTertiaryPopulation_share"]),
+        # 4 employment
+        ("Unemployed residents", _tw("unemployedResidents")),
+        ("Unemployment rate", ["unemployment_rate", "unemploymentRate"]),
+        # 5 income
+        ("Median income per person", ["incomePerCapitaMedian", "income_per_capita_median", "median_household_income", "medianHouseholdIncome"]),
+        ("Mean income per person", ["incomePerCapitaMean", "income_per_capita_mean", "meanHouseholdIncome", "ine_meanHouseholdIncome", "ine_incomeGrossHouseholdMean", "eustat_incomeFamilyMean"]),
+        ("Population in poverty", _tw("povertyPopulation")), ("Poverty rate", ["poverty_share"]),
+        ("At-risk-of-poverty rate", ["atRiskOfPovertyRate"]),
+        ("GDP per capita", ["gdpPerCapitaPps", "gdp_per_capita"]),
         ("Gini index", ["income_gini_index", "giniIndex", "ine_giniIndex"]),
-        ("WorldPop overestimation", ["population_overestimation_vs_census"]),
-        ("WorldPop underestimation", ["population_underestimation_vs_census"]),
-        ("WorldPop overestimation (share)", ["worldpop_overestimation_share"]),
-        ("WorldPop underestimation (share)", ["worldpop_underestimation_share"]),
-        ("Built-area population estimate", ["gba_builtSurfacePopulation"]),
-        ("Built-area estimate overestimation", ["gba_population_overestimation_vs_census"]),
-        ("Built-area estimate underestimation", ["gba_population_underestimation_vs_census"]),
-        ("Built-area estimate overestimation (share)", ["gba_overestimation_share"]),
-        ("Built-area estimate underestimation (share)", ["gba_underestimation_share"]),
+        # 6 migration
+        ("Foreign-born population", _tw("foreignBornPopulation")),
+        ("Foreign-born share", ["foreign_born_share", "foreignBornPopulation_share", "foreignBorn_share", "ine_foreignBornPopulation_share", "eustat_foreignBornPopulation_share"]),
+        # 7 ethnoculture (the main groups are picked by data in column_select_script)
+        ("Minority ethnoculture population", ["ethnoculturalMinority"]), ("Minority ethnoculture share", ["ethnoculturalMinority_share"]),
     ]
-    if us:
-        T += [("Ethnicity: white share", ["white_share"]), ("Ethnicity: black share", ["black_share"]),
-              ("Owner share", ["owner_share"]), ("Renter share", ["renter_share"]), ("Rent burden", ["rent_burden_median"]), ("Rent per room", ["rent_per_room_mean"])]
-    else:
-        T += [("Ethnicity: foreign-born share", ["foreign_born_share", "foreignBornPopulation_share", "foreignBorn_share", "ine_foreignBornPopulation_share", "eustat_foreignBornPopulation_share"])]
-    T += [
-        ("Mean household size", ["mean_household_size", "householdSizeMean", "ine_householdSizeMean", "eustat_householdSizeMean"]),
-        # rent and house price on every map (user 2026-11-16): the whole-home value first, per m2 where that is all there is
-        ("Rent price", ["rent_per_home_mean", "median_gross_rent", "rent_median", "ushs_rent_median", "median_contract_rent", "rent_per_m2_mean"]),
-        ("House price", ["price_per_home_mean", "median_home_value", "home_value_median", "ushs_home_value_median", "price_per_m2_mean", "listing_price_per_m2"]),
-        ("Price per m2", ["listing_price_per_m2"] if us else ["price_per_m2_mean"]),
-        ("Rent per m2", [] if us else ["rent_per_m2_mean"]),
-        ("Mean home size m2", ["listing_median_area_m2"] if us else ["home_size_m2_mean"]),
-        ("Built before 1945", ["dwellings_built_before_1945_share"]),
-        ("Built 1945-1970", ["dwellings_built_1945_1970_share"]),
-        ("Built 1970-2000", ["dwellings_built_1970_2000_share"]),
-        ("Built after 2000", ["dwellings_built_after_2000_share"]),
-    ]
-    T += [
-        ("Mobility: cars per household", ["cars_per_household_ratio", "cars_per_household", "vehicles_per_household", "mean_vehicles_per_household"]),
-        ("Mobility: households without a car share", ["zero_vehicle_households_share", "no_car_households_share", "households_without_car_share"]),
-        ("Mobility: car commute share", ["car_commute_share"]),
-        ("Mobility: walk commute share", ["walk_commute_share"]),
-        ("Mobility: bike commute share", ["bike_commute_share"]),
-        ("Mobility: transit commute share", ["transit_commute_share", "public_transport_commute_share", "commute_transit_share"]),
-        ("Mobility: regular trips on up to 3 days a week (share)", ["regular_flows_up_to_3_days_week_share_est", "2024_regular_flows_up_to_3_days_week_share_est"]),
-        ("Commute time of residents", ["commuteTimeResidentsMean", "commuteTimeMean", "mean_commute_time_minutes"]),
-        ("Commute time of workers", ["commuteTimeWorkersMean"]),
-        ("Commute distance of residents", ["commuteDistanceResidentsMean", "commuteDistanceMean"]),
-        ("Commute distance of workers", ["commuteDistanceWorkersMean"]),
-        ("Commute speed of residents", ["commuteSpeedResidentsMean", "commuteSpeedMean"]),
-        ("Commute speed of workers", ["commuteSpeedWorkersMean"]),
-        ("Transit service at workplaces", ["losAtWorkplacesResidentsMean"]),   # the other end of the commute (LODES flows), usa_study/add_od_los_columns.py
-        ("Transit service at workers' homes", ["losAtHomesWorkersMean"]),
-    ]
+    # 8 elections
     for lv in _LEVELS:
-        for kind, label in (("left", "Democrat share" if us else "left share"), ("right", "Republican share" if us else "right share"), ("turnout", "turnout")):
+        for kind, label in (("left", "Democrat share" if us else "left share"), ("right", "Republican share" if us else "right share"), ("other", "other share"), ("turnout", "turnout rate")):
             T.append((f"Election {lv}: {label}", _elec(lv, kind, us)))
-    if not us:
-        T.append(("Tourism: tourist dwellings share", ["tourist_dwellings_share", "ine_tourist_dwellings_share_2026M05"]))
+    T += [
+        # 9 housing
+        ("Home size m2", ["home_size_m2_mean", "listing_median_area_m2"]),
+        ("Rent per m2", ["rent_per_m2_mean"] if not us else ["rent_per_m2_mean", "listing_rent_per_m2"]),
+        ("Price per m2", ["price_per_m2_mean", "listing_price_per_m2"]),
+        ("Built before 1945", ["dwellings_built_before_1945_share"]), ("Built 1945-1970", ["dwellings_built_1945_1970_share"]),
+        ("Built 1970-2000", ["dwellings_built_1970_2000_share"]), ("Built after 2000", ["dwellings_built_after_2000_share"]),
+        ("Owner households", ["ownerHouseholds"]), ("Renter households", ["renterHouseholds"]),
+        ("Owner households share", ["owner_households_share", "owner_share"]), ("Renter households share", ["renter_households_share", "renter_share"]),
+        ("Median year built", ["yearBuiltMedian", "year_built_median", "gba_yearBuiltMedian"]),
+        ("Median building height", ["buildingHeightMedian", "building_height_median", "gba_buildingHeightMedian"]),
+        ("Dwellings per building", ["dwellingsPerBuilding", "dwellings_per_building"]),
+        # 10 WorldPop (and the built-area estimate)
+        ("WorldPop population", ["worldpop_population", "worldpopPopulationEstimate"]),
+        ("WorldPop overestimation", ["population_overestimation_vs_census"]), ("WorldPop underestimation", ["population_underestimation_vs_census"]),
+        ("WorldPop overestimation (share)", ["worldpop_overestimation_share"]), ("WorldPop underestimation (share)", ["worldpop_underestimation_share"]),
+        ("Built-area population estimate", ["gba_builtSurfacePopulation", "builtAreaPopulationEstimate"]),
+        ("Built-area estimate overestimation", ["gba_population_overestimation_vs_census"]), ("Built-area estimate underestimation", ["gba_population_underestimation_vs_census"]),
+        ("Built-area estimate overestimation (share)", ["gba_overestimation_share"]), ("Built-area estimate underestimation (share)", ["gba_underestimation_share"]),
+        # 11 geography (the area the cell is in, if any)
+        ("UN metro area population", ["metro_population"]), ("Functional area population", ["functional_area_population"]),
+    ]
     return T
 
 
-_RELIGION = re.compile(r"(catholic|christian|muslim|jewish|protestant|evangelic|hindu|buddhist|baptist|latter_day|orthodox|sikh|no_religion|nonreligious|druze)", re.I)
+_RELIGION = re.compile(r"(catholic|christian|muslim|jewish|protestant|evangel|hindu|buddhist|baptist|latter_day|lds|orthodox|sikh|no_religion|nonreligious|druze|secular|haredi|nondenominational|mainline|pentecostal|presbyterian|methodist|lutheran|episcopal|anglican)", re.I)
+_ETHNIC = re.compile(r"(^|_)(white|black|hispanic|latino|asian|native|indigenous|pacific|arab|jew|jewish|haredi|ultra_orthodox|secular|roma|mestizo|afro|other_race|two_or_more)(_|$)", re.I)
+_TOTALS = re.compile(r"^(.*_)?(religious|adherents|congregations|minority_religion|ethnoculturalMinority|ethnoculturalMajority)_share$", re.I)   # sums of groups, not groups
 
 
-def main_religions(finest, fields: List[str], top: int = 4, min_share: float = 0.03) -> List[str]:
-    """The main religions of the place: the religion share columns with the highest population-weighted mean (up to `top`, each >= 3%).
+def main_groups(finest, fields: List[str], top: Optional[int] = None, min_share: float = 0.05) -> List[str]:
+    """The ethnocultural groups of the place: every share column of an ethnic, racial, religious or cultural group whose population-weighted mean is at least 5 % (largest
+    first), religions among them: in the US black, Hispanic, white, Catholic, Southern Baptist ...; in Israel secular Jews, orthodox Jews, Arabs ...
 
     Args:
         finest: Finest map level.
         fields: Available columns.
-        top: Most religions kept.
-        min_share: Smallest mean share kept.
+        top: Most groups kept (``None`` = every group above ``min_share``).
+        min_share: Smallest mean share kept (0.05 = 5 % of the population).
     """
-    cand = [f for f in fields if _RELIGION.search(f) and re.search(r"(share|pct)$", f) and "congregation" not in f]
+    cand = [f for f in fields if (_RELIGION.search(f) or _ETHNIC.search(f)) and re.search(r"(share|pct)$", f) and "congregation" not in f and "minority" not in f.lower() and "foreign" not in f and not _TOTALS.match(f)]
     if finest is None or not cand:
         return []
     try:
@@ -287,6 +304,15 @@ def main_religions(finest, fields: List[str], top: int = 4, min_share: float = 0
         scale = 100.0 if np.nanmax(v[m]) > 1.5 else 1.0
         scores.append((mean / scale, c))
     return [c for sh, c in sorted(scores, reverse=True)[:top] if sh >= min_share]
+
+
+_BUFFER = re.compile(r"population_per_km2_buffer_(\d+)(m|km)$")
+
+
+def best_buffer(columns: List[str], stats: Dict[str, Dict[str, float]]) -> Optional[str]:
+    """Of the density buffers present, the one with the highest influence on the level of service (weighted R2): the one the simplified list keeps."""
+    buf = [c for c in columns if _BUFFER.search(c)]
+    return max(buf, key=lambda c: _num(stats.get(c, {}).get("r2"))) if buf else None
 
 
 def template_columns(fields: List[str], us: bool):
@@ -350,8 +376,33 @@ COLUMN_SELECT_JS = r"""
     if (!m || !window.__scopeData) return true;
     try { var d = window.__scopeData(); if (!d || !d.population) return true; return !!majorParties(d)[m[1] + '|' + m[2]]; } catch (e) { return true; }
   }
-  window.__colVisible = function(c) {
+  // Column tiers: world (global-schema names), country (the national sources), local (state / municipal). The selectors that compare places
+  // (opacity by, circle size by, ranking weight) only list columns up to the map's base tier (the whole country on a country map, the shared
+  // worldwide names on a map of several countries); the statistics follow the scope on screen: nation -> up to the base tier, a state, county or
+  // place -> every tier.
+  var TIER = {world: 0, country: 1, local: 2}, COMPARE = /^(circleFieldSelect|opacitySelect|placeRankWeightSelect|placeRankByVarSelect|placeRankPerSelect|rankColumnSelect)$/;
+  window.__colTier = function() {
+    if (!window.__scopeLevel) return 'local';   // a map of one place: its own (local) names; only a nation-wide map narrows the names with the scope
+    var lv = window.__scopeLevel();
+    return (lv === 'nation' || lv === 'none') ? (S.base || 'country') : 'local';
+  };
+  var WORLD = null, LOCAL_RE = /(^|_)elec_(state|municipal)_|_(senate|governor)_/, DERIVED_RE = /^(pop|jobs|pop_jobs|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/;
+  function tierOf(c) {   // a column the page was not built with (another place's): by its name, as column_tier does in Python
+    var t = (S.tiers || {})[c]; if (t != null) return t;
+    if (!WORLD) { WORLD = {}; (S.world || []).forEach(function(n) { WORLD[n] = 1; }); }
+    if (WORLD[c] || DERIVED_RE.test(c)) return LOCAL_RE.test(c) && !WORLD[c] ? 'local' : 'world';
+    return LOCAL_RE.test(c) ? 'local' : 'country';
+  }
+  function tierOk(c, usage) {
+    var t = tierOf(c); if (t == null) return true;
+    var max = usage && COMPARE.test(usage) ? (S.base || 'country') : window.__colTier();
+    return TIER[t] <= TIER[max];
+  }
+  window.__colTierOk = function(c, usage) { return tierOk(c, usage); };   // the tier rule alone (the place ranking lists only the columns every place shares by name)
+  window.__colVisible = function(c, usage) {
     if (c === 'level_of_service' || c === 'population') return true;
+    if (!tierOk(c, usage)) return false;
+    if (usage && /^dist(Main|Overlay)Select$/.test(usage) && window.__compareHas && !window.__compareHas('dist', c)) return false;   // comparing two places: the names they share
     if (!majorInScope(c)) return false;
     // country-wide scope, also in the extended census: no party of a regional / municipal election (a regional party such as EH Bildu shows only
     // where that election is held, i.e. when the scope is its region or smaller)
@@ -415,7 +466,7 @@ COLUMN_SELECT_JS = r"""
 
 
 def column_select_script(finest, fields: List[str], is_us: bool, global_logical=None, strip=None,
-                         simplified: Optional[List[str]] = None, score_col: str = "level_of_service") -> str:
+                         simplified: Optional[List[str]] = None, score_col: str = "level_of_service", base_tier: str = "country") -> str:
     """`simplified` overrides the fixed template; relevance (R^2 / ANOVA) only orders the dropdowns.
 
     Args:
@@ -426,6 +477,8 @@ def column_select_script(finest, fields: List[str], is_us: bool, global_logical=
         strip: Function removing source prefixes.
         simplified: Columns of the simplified list (overrides the template).
         score_col: Score column.
+        base_tier: Widest tier of the map: ``country`` (one country: its national columns) or ``world`` (places of several countries: only the
+            columns every country shares). Selectors that compare places (opacity by, circle size, ranking) never go below it.
 
     Returns:
         ``<script>`` block of the column selector.
@@ -436,10 +489,24 @@ def column_select_script(finest, fields: List[str], is_us: bool, global_logical=
         simple = list(simplified)
     else:
         simple, concepts = template_columns(list(fields), is_us)
-        rel = main_religions(finest, fields)
-        simple = list(dict.fromkeys(simple + rel))
-        concepts.update({f"Religion: {c}": c for c in rel})
+        keep_buf = best_buffer(simple, stats)   # one density buffer: the one that goes with the level of service most
+        simple = [c for c in simple if not _BUFFER.search(c) or c == keep_buf]
+        concepts = {k: (v if not v or not _BUFFER.search(v) or v == keep_buf else None) for k, v in concepts.items()}
+        groups = main_groups(finest, fields)
+        simple = list(dict.fromkeys(simple + groups))
+        concepts.update({f"Ethnoculture: {c}": c for c in groups})
     r2 = sorted(stats, key=lambda c: -_num(stats[c]["r2"]))
     anova = sorted(stats, key=lambda c: -_num(stats[c]["anova"]))
-    payload = {"simple": simple, "r2": r2, "anova": anova, "us": bool(is_us), "concepts": concepts}
+    world = world_names()
+    tiers = {c: column_tier(c, world) for c in set(fields) | set(simple)}
+    payload = {"simple": simple, "r2": r2, "anova": anova, "us": bool(is_us), "concepts": concepts, "tiers": tiers, "base": base_tier, "world": sorted(world)}
     return "<script>\nwindow.__colSelect = " + json.dumps(payload) + ";\n</script>\n<script>" + COLUMN_SELECT_JS + "</script>\n"
+
+
+def world_tier_script() -> str:
+    """``<script>`` defining ``window.__colTierOk(column, usage)`` for a page without the full column selector (the combined map of several countries): a column passes
+    when its name is in the global schema (or a derived worldwide one), so that the places can be compared by name."""
+    names = json.dumps(sorted(world_names()))
+    return ("<script>(function(){var W={};" + names + ".forEach(function(n){W[n]=1;});"
+            "var D=/^(pop|jobs|pop_jobs|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/,L=/(^|_)elec_(state|municipal)_|_(senate|governor)_/;"
+            "window.__colTierOk=function(c){return !!(W[c]||(D.test(c)&&!L.test(c)));};})();</script>\n")

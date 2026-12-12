@@ -640,8 +640,8 @@ def download_and_prepare_stops(
     return gpd.GeoDataFrame(stops_pd, geometry=geometry, crs="EPSG:4326")
 
 
-def _direction_best_table(feed: Feed, analysis_date, start_time, end_time, speed_method="straight", window_min=15.0,
-                          window_direction="both") -> pl.DataFrame:
+def _direction_best_table(feed: Feed, analysis_date, start_time, end_time, speed_method: str="straight", window_min: float=15.0,
+                          window_direction: str="both") -> pl.DataFrame:
     """Parent-station table from `scoring.direction_subset.best_stop_scores_by_direction` in the columns the rest of this function expects."""
     from .scoring.direction_subset import best_stop_scores_by_direction
     from .scoring.mrc import mode_category
@@ -746,7 +746,7 @@ def download_and_prepare_stops_per_feed(
             logged but not fatal -- one bad/empty feed among several real
             ones shouldn't abort the whole city, matching this codebase's
             "one bad workbook/level shouldn't abort everything" convention
-            elsewhere -- see `pycensus.census.countries.germany.ba.loader`).
+            elsewhere -- see `pycensus.economy.employment.regions.germany.ba.loader`).
     """
     import warnings
 
@@ -811,7 +811,7 @@ def download_and_prepare_stops_per_feed(
     return gpd.GeoDataFrame(combined, geometry="geometry", crs=per_feed_results[0].crs)
 
 
-def _proximity_cluster_ids(lon, lat, distance_m: float = 150.0):
+def _proximity_cluster_ids(lon: float, lat: float, distance_m: float = 150.0):
     """Union-find clustering of points within `distance_m` of each other.
 
     Uses a flat equirectangular projection (accurate enough at ~150m scale)
@@ -834,7 +834,7 @@ def _proximity_cluster_ids(lon, lat, distance_m: float = 150.0):
             x = parent[x]
         return x
 
-    def union(a, b):
+    def union(a, b) -> None:
         ra, rb = find(a), find(b)
         if ra != rb:
             parent[ra] = rb

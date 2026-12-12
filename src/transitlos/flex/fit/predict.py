@@ -22,7 +22,9 @@ from .model import ScoreModel
 
 
 class Predictor:
-    def __init__(self, model: ScoreModel, data: FitData, X: np.ndarray, dev: str = "cpu", ridge: float = 1e-4, sd_max: float = 1.0):
+    """Predicts held-out units of a fitted model, with a Laplace approximation of the parameter uncertainty (Hessian of the beta-binomial likelihood)."""
+    def __init__(self, model: ScoreModel, data: FitData, X: np.ndarray, dev: str = "cpu", ridge: float = 1e-4, sd_max: float = 1.0) -> None:
+        """Copy ``model`` to ``dev`` and compute the Hessian-based covariance (``ridge`` and ``sd_max`` bound the weakly identified directions)."""
         import copy
 
         self.model = copy.deepcopy(model).to(dev).eval()
@@ -33,7 +35,7 @@ class Predictor:
         t = data.tensors(dev)
         Xt = None if X.shape[1] == 0 else torch.as_tensor(X, dtype=torch.float64, device=dev)
 
-        def nll(theta):
+        def nll(theta: float):
             pd = self._unflat(theta)
             eta = functional_call(self.model, {**dict(self.model.named_parameters()), **pd}, (t, Xt))
             kappa = torch.exp(pd["lkappa"] if "lkappa" in pd else self.model.lkappa)[t.group]
@@ -49,7 +51,7 @@ class Predictor:
         self.cov_sqrt = V @ torch.diag(1.0 / torch.sqrt(ev.clamp(min=floor)))
         self.cov = self.cov_sqrt @ self.cov_sqrt.T
 
-    def _unflat(self, theta):
+    def _unflat(self, theta: float):
         out, i = {}, 0
         for n, sh in zip(self.names, self.shapes):
             k = int(np.prod(sh)) if len(sh) else 1

@@ -29,7 +29,7 @@ class CellStops:
     stats: dict              # timings and search statistics
 
 
-def compute_cell_stops(net, lat, lon, prof: core.Profiles, cfg: core.Config = core.Config(), params: ScoreParams = DEFAULT, resolution: int = 10,
+def compute_cell_stops(net, lat: float, lon: float, prof: core.Profiles, cfg: core.Config = core.Config(), params: ScoreParams = DEFAULT, resolution: int = 10,
                        max_snap_m: float = 300.0) -> CellStops:
     """`net` = UrbanAccessAnalyzer.csr_network.CsrNetwork; stations at (lat, lon) with `prof` profiles (same order).
 

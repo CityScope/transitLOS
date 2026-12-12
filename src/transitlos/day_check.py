@@ -24,7 +24,7 @@ def _rows(path: Path):
 
 
 class _Cal:
-    def __init__(self, d: Path):
+    def __init__(self, d: Path) -> None:
         self.cal = _rows(d / "calendar.txt")
         self.exc: Dict[str, list] = {}
         for r in _rows(d / "calendar_dates.txt"):

@@ -11,7 +11,7 @@ Inhabited cells
 Census -> cells
     A cell takes data from the one polygon holding its centre; the polygon's counts are split over its cells by built floor area
     (residential for residents' columns, non-residential for jobs; total, then equal split as fallbacks), the cells' floor areas rescaled to
-    the polygon's (pycensus.dasymetric). Floor area: national cadasters (pycensus.cadaster), else GlobalBuildingAtlas.
+    the polygon's (geohierarchy.cell_resample). Floor area: national cadasters (pycensus.land.cadaster), else GlobalBuildingAtlas.
 Rescaling
     People and jobs of a source that land on no kept cell (off-road, or in an uninhabited cell) are put back with ONE factor per source and
     processed area (city AOI, US county, Spanish province): every kept cell is multiplied by total / kept. Raster sources (WorldPop, the
@@ -20,7 +20,7 @@ Rescaling
     Every rescale is logged ("[roadless] ..."), as a WARNING when more than `rescale_warn_share` of the source is affected.
 Census polygons without a cell
     (city studies) a census polygon containing no cell centre goes whole to the nearest cell within `census_fallback_max_m`.
-Built surface (GlobalBuildingAtlas, `pycensus.census.worldwide.gba`)
+Built surface (GlobalBuildingAtlas, `pycensus.demography.population.worldwide.gba`)
     built floor area = footprint x height / `floor_height_m`. The built-surface population keeps WorldPop where WorldPop >=
     `built_pop_min_ratio` x (people per built m2) x built m2, and uses the rate x built m2 elsewhere; outside the census the rate is the
     built-area-weighted rate of the `built_pop_k_nearest` nearest census polygons.

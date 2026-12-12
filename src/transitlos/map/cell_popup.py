@@ -311,7 +311,7 @@ CITY_PROVIDER_JS = r"""
     if (!world9P) world9P = fetch(window.__world9Url || '../world_quantiles9.json').then(function(r) { return r.ok ? r.json() : null; }).then(function(j) { world9 = j; }).catch(function() {});
     return P.row(lng, lat).then(function(o) {
       if (!o) return null;
-      var NAMES9 = {metro: 'Urban area', official: 'Metro area', municipality: 'Municipality', core: 'City core'}, kinds = [], scopes = [];
+      var NAMES9 = {metro: 'Urban area', official: 'Region', municipality: 'Municipality', core: 'City core'}, kinds = [], scopes = [];
       ['metro', 'official', 'municipality', 'core'].forEach(function(k) { if (o.ids[k]) kinds.push(k); });
       return Promise.all(kinds.map(function(k) { return P.q(k + '_' + o.ids[k]); }).concat([world9P])).then(function(tabs) {
         kinds.forEach(function(k, i) { var t = tabs[i]; if (t) scopes.push({name: NAMES9[k], pct: function(c, v) { return t[c] ? window.__pctInQuantiles(t[c], v) : null; }}); });
@@ -327,7 +327,7 @@ CITY_PROVIDER_JS = r"""
     var wp = loadWorld();
     if (typeof window.__getStatsData !== 'function' || typeof h3 === 'undefined') return Promise.resolve(null);
     // every analysis area of the map (the active one first): a cell inside the official or municipal area need not be inside the UN metro area
-    var NAMES = {metro: 'Urban area', official: 'Metro area', municipality: 'Municipality', core: 'City core'}, order = [], srcs = [];
+    var NAMES = {metro: 'Urban area', official: 'Region', municipality: 'Municipality', core: 'City core'}, order = [], srcs = [];
     [window.__currentArea, 'metro', 'official', 'municipality', 'core'].forEach(function(k) { if (k && NAMES[k] && order.indexOf(k) < 0) order.push(k); });
     order.forEach(function(k) { var d = null; try { d = window.__getStatsData(k); } catch (e) {} if (d && d.h3_cell && d.h3_cell.length) srcs.push({k: k, d: d}); });
     if (!srcs.length) return Promise.resolve(null);

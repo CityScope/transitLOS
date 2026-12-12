@@ -146,7 +146,8 @@ def select_profiles(off, mode, h, v, cfg: Config = Config(), params: ScoreParams
 class Profiles:
     """Station profile arrays in the layout the C code reads: [S, P] int8 mode (-1 empty), float32 headway and speed, plus summaries."""
 
-    def __init__(self, mode, h, v):
+    def __init__(self, mode, h, v) -> None:
+        """Store the items' mode, headway ``h`` and speed ``v`` as contiguous arrays."""
         self.mode = np.ascontiguousarray(mode, dtype=np.int8)
         self.h = np.ascontiguousarray(h, dtype=np.float32)
         self.v = np.ascontiguousarray(v, dtype=np.float32)
@@ -157,7 +158,7 @@ class Profiles:
         self.shmin = np.ascontiguousarray(np.where(valid, self.h, np.inf).min(1), dtype=np.float32)
         self.svmax = np.ascontiguousarray(np.where(valid, self.v, 0).max(1), dtype=np.float32)
 
-    def valid_mask(self):
+    def valid_mask(self) -> bool:
         """True for the filled profile slots.
 
         Returns:

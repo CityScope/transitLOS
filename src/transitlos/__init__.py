@@ -12,7 +12,7 @@ _API = ("level_of_service_to_h3", "compute_level_of_service", "compute_stop_scor
         "equity_statistics", "prepare_street_network")
 
 
-def __getattr__(name):
+def __getattr__(name: str):
     """The API is imported on first use, so that light submodules (`transitlos.flex.fit`: torch only) import without the geo stack."""
     if name in _API:
         return getattr(importlib.import_module(".api", __name__), name)

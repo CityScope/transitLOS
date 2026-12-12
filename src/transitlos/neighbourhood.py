@@ -12,9 +12,31 @@ import numpy as np
 
 # Residents per km2 within each radius of the cell (user 2026-11-14: 500 m, 1 km, 2 km and 3 km on every map and census layer;
 # 2026-11-16: also 4 km and 5 km, to find the radius with the highest R2 against the score)
-DENSITY_RADII = (("pop_density_500m", 500.0), ("pop_density_1km", 1000.0), ("pop_density_2km", 2000.0), ("pop_density_3km", 3000.0),
-                 ("pop_density_4km", 4000.0), ("pop_density_5km", 5000.0))
+DENSITY_RADII = (("population_per_km2_buffer_500m", 500.0), ("population_per_km2_buffer_1km", 1000.0), ("population_per_km2_buffer_2km", 2000.0),
+                 ("population_per_km2_buffer_3km", 3000.0), ("population_per_km2_buffer_4km", 4000.0), ("population_per_km2_buffer_5km", 5000.0))
 DENSITY_COLUMNS = tuple(c for c, _ in DENSITY_RADII)
+
+# The general name of a buffer density: ``<column>_per_km2_buffer_<radius>`` (``population_per_km2_buffer_3km``, ``worldpop_population_per_km2_buffer_500m``): the column summed over the cells within
+# the radius, per km2 of those cells. These are the only names written; the older spelling (``population_per_km2_buffer_3km``) is no longer produced (``legacy_buffer_name`` maps it for reading old files).
+RADII_M = tuple(r for _, r in DENSITY_RADII)
+#: the populations whose buffers are built by default: the best census population, WorldPop, and the Global Building Atlas population estimate
+BUFFER_POPULATIONS = ("population", "worldpop_population", "gba_population")
+
+
+def radius_label(radius_m: float) -> str:
+    """``500m`` below a kilometre, ``3km`` from one kilometre up."""
+    return f"{int(radius_m)}m" if radius_m < 1000 else f"{radius_m / 1000:g}km"
+
+
+def buffer_column(column: str, radius_m: float) -> str:
+    """Name of the buffer density of ``column`` within ``radius_m``: ``<column>_per_km2_buffer_<radius>``."""
+    return f"{column}_per_km2_buffer_{radius_label(radius_m)}"
+
+
+def legacy_buffer_name(column: str, radius_m: float) -> str:
+    """The older name of the same column of the three default populations (``population_per_km2_buffer_3km``, ``worldpop_population_per_km2_buffer_3km``, ``gba_population_per_km2_buffer_3km``); the census one for ``population``."""
+    prefix = {"population": "", "worldpop_population": "worldpop_", "gba_population": "gba_"}[column]
+    return f"{prefix}pop_density_{radius_label(radius_m)}"
 
 
 def _local_xy(lat: np.ndarray, lng: np.ndarray):
@@ -109,7 +131,7 @@ def add_densities(df, cell_col: str = "h3", pop_col: str = "population"):
     return df
 
 
-def add_density_1km(df, cell_col: str = "h3", pop_col: str = "population", out_col: str = "pop_density_1km"):
+def add_density_1km(df, cell_col: str = "h3", pop_col: str = "population", out_col: str = "population_per_km2_buffer_1km"):
     """`df` with `out_col` = residents per km2 within 1 km of each cell (see `density_within`); unchanged without the two columns.
 
     Args:
@@ -163,8 +185,8 @@ def densities_to_polygons(polys, cells, cols=DENSITY_COLUMNS, cell_col: str = "h
     return out
 
 
-def density_1km_to_polygons(polys, cells, cell_col: str = "h3", pop_col: str = "population", dens_col: str = "pop_density_1km",
-                            out_col: str = "pop_density_1km"):
+def density_1km_to_polygons(polys, cells, cell_col: str = "h3", pop_col: str = "population", dens_col: str = "population_per_km2_buffer_1km",
+                            out_col: str = "population_per_km2_buffer_1km"):
     """`polys` (GeoDataFrame) with `out_col` = residents-weighted mean of `dens_col` over the H3 cells whose centre lies in each polygon
     (the 1 km density the polygon's residents live in); NaN where no populated cell centre falls inside.
 
@@ -199,7 +221,7 @@ def density_1km_to_polygons(polys, cells, cell_col: str = "h3", pop_col: str = "
     return out
 
 
-def nearest_cell_density(polys, cells, cell_col: str = "h3", dens_col="pop_density_1km"):
+def nearest_cell_density(polys, cells, cell_col: str = "h3", dens_col: str="population_per_km2_buffer_1km"):
     """For each polygon: `dens_col` of the populated cell whose centre is nearest to the polygon's representative point (a list of
     columns: a 2-D array, one column each).
 

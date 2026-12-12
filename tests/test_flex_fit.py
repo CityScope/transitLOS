@@ -6,33 +6,7 @@ torch = pytest.importorskip("torch")
 from transitlos.flex import fit as tf  # noqa: E402
 
 
-def synth(n_unit=300, cells=6, seed=0, groups=2):
-    rng = np.random.default_rng(seed)
-    parts = []
-    for g in range(groups):
-        nc = n_unit * cells
-        cu = np.repeat(np.arange(n_unit), cells)
-        pop = rng.uniform(20, 200, nc)
-        has = rng.random(nc) < 0.7
-        ic = np.nonzero(has)[0]
-        mode = rng.integers(0, 3, len(ic))
-        h = rng.uniform(3, 40, len(ic))
-        v = rng.uniform(8, 40, len(ic))
-        dd = rng.uniform(115, 1200, len(ic))
-        d = tf.FitData(ic, mode, h, v, dd, cu, pop, np.zeros(n_unit), np.ones(n_unit), np.ones(n_unit), np.zeros(n_unit, int), rng.integers(0, 5, n_unit),
-                       np.zeros((n_unit, 0)), [f"g{g}"], [])
-        m = tf.ScoreModel(tf.ModelSpec(), 1, 0)
-        with torch.no_grad():
-            m.th_h.copy_(torch.tensor([np.log(8.0), 0.5]))
-            m.alpha.fill_(-2.5)
-            t = d.tensors("cpu")
-            mu = torch.sigmoid(m.eta(t)).numpy()
-        n = rng.integers(200, 800, n_unit)
-        d.n = n.astype(float)
-        d.y = rng.binomial(n, mu).astype(float)
-        d.weight = n.astype(float)
-        parts.append(d)
-    return tf.FitData.concat(parts)
+synth = tf.make_synthetic
 
 
 def test_fit_improves_over_null_and_modes_ordered():
@@ -62,3 +36,23 @@ def test_compare_specs_runs():
     d = synth(n_unit=120, groups=2)
     r = tf.compare_specs(d, {"a": tf.ModelSpec(), "b": tf.ModelSpec(headway="power")}, steps=150, starts=1, folds=3)
     assert {row["name"] for row in r["table"]} == {"a", "b"}
+
+
+def test_tail_curve_keeps_a_floor_and_is_one_at_reference():
+    import torch
+
+    from transitlos.flex.fit.curves import Family
+
+    fam = Family("headway", "tail", 3.0, 2.0)
+    raw = torch.tensor(fam.init(10.0))
+    v = torch.exp(fam.log(torch.tensor([3.0, 10.0, 60.0, 600.0]), raw))
+    assert abs(float(v[0]) - 1.0) < 1e-6 and v[1] > v[2] > v[3] and float(v[3]) > 0.05   # monotone, flat floor not zero
+
+
+def test_level_ridge_and_bad_focus_fit_and_stability():
+    from transitlos.flex import fit as tf
+
+    d = tf.make_synthetic()
+    spec = tf.ModelSpec(headway="tail", level_ridge=0.01, bad_focus=1.0)
+    out = tf.stability(d, spec, starts=3, steps=120)
+    assert len(out["loss"]) == 3 and out["distance"].shape == (3, 3) and out["max_distance"] >= 0

@@ -84,7 +84,10 @@
     let s = ctx.score(factor), steps = 0;
     const deficit = (sc, idx) => { let d = 0; for (const c of idx) d += Math.max(0, G[c] - sc[c]); return d; };
     const cellsOf = ctx.routes.map((_, r) => ctx.touch(r));
+    const t0 = Date.now(); let timedOut = false;
     for (; steps < (opt.maxSteps || 400); steps++) {
+      if (opt.maxMs && Date.now() - t0 > opt.maxMs) { timedOut = true; break; }   // the page's time budget: the best found so far
+      if (opt.onStep) opt.onStep(steps);
       let best = -1, bestGain = 0, bestS = null;
       const all = deficit(s, Array.from({ length: s.length }, (_, i) => i));
       if (all <= 0) break;
@@ -102,29 +105,41 @@
     }
     const unreachable = []; for (let i = 0; i < s.length; i++) if (G[i] > 0 && s[i] < G[i] - 1e-6) unreachable.push(i);
     const shortfall = Float32Array.from(s, (x, i) => Math.max(0, G[i] - x));   // how far each out-of-reach cell stays below its goal
-    return { factor, score: s, unreachable, shortfall, cost: cost(ctx.routes, factor, cc), steps };
+    return { factor, score: s, unreachable, shortfall, cost: cost(ctx.routes, factor, cc), steps, timedOut };
   }
 
 
   /* a share column (0-1) times the population of each cell is a count: every column of the picker is then a count */
   const asCounts = (share, pop) => Float64Array.from(share, (s, i) => (Number.isFinite(s) ? s * pop[i] : 0));
 
-  /* the score a transit share needs through the fitted link  logit p = alpha + slope * s + offset  (offset: the controls' term of the cell's unit,
-   * 0 when not known); s in the score's own units (the map shows min(1, s / ref): `ref` converts). Returns the map value (0-1) needed, Infinity
-   * when even the cap would not reach it. */
-  function scoreForShare(p, link, offset = 0, ref = 1) {
-    const s = (Math.log(p / (1 - p)) - link.alpha - offset) / link.slope;
-    const v = Math.max(0, s) / ref;
-    return v > 1 ? Infinity : v;
+  /* the transit share of a cell at score s (the map's 0-1 value) through the fitted link of its place: four factors per place (base: transit use that does not
+   * depend on the formal service, steepness, ceiling, captive users) and the shared constant a0. `offset`: the controls' term of the cell's census unit (0 when not known).
+   *   served = ceiling * (logistic(a0 + offset + steepness * s) - logistic(a0 + offset)) / (1 - logistic(a0 + offset)) * (1 + captive * (1 - min(s, 1)))
+   *   share  = 1 - (1 - logistic(logit(base) + offset)) * (1 - min(served, 0.999)) */
+  const logistic = (z) => 1 / (1 + Math.exp(-z));
+  function shareAt(s, link, offset = 0) {
+    const l0 = logistic(link.a0 + offset), served = Math.min(0.999, link.ceiling * (logistic(link.a0 + offset + link.steepness * s) - l0) / (1 - l0) * (1 + link.captive * (1 - Math.min(s, 1))));
+    const base = logistic(Math.log(link.base / (1 - link.base)) + offset);
+    return 1 - (1 - base) * (1 - served);
+  }
+  /* the score a transit share needs: the smallest s in 0..1 whose share reaches p (the share rises with the score, so a scan of 64 steps then a bisection).
+   * Returns the map value (0-1) needed, 0 when the place's base already gives p, Infinity when even a score of 1 would not reach it. */
+  function scoreForShare(p, link, offset = 0) {
+    if (shareAt(0, link, offset) >= p) return 0;
+    let lo = 0, hi = -1;
+    for (let k = 1; k <= 64; k++) if (shareAt(k / 64, link, offset) >= p) { hi = k / 64; lo = (k - 1) / 64; break; }
+    if (hi < 0) return Infinity;
+    for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (shareAt(m, link, offset) >= p) hi = m; else lo = m; }
+    return hi;
   }
   /* goals of a share scenario: targets[g] = share wanted in group g -> a minimum score per cell, for solveGoal (Infinity cells are left to the search to
    * report as out of reach: set to the map's top value) */
-  function shareGoals(group, targets, link, offsets, ref) {
+  function shareGoals(group, targets, link, offsets) {
     const g = new Float32Array(group.length);
     for (let i = 0; i < g.length; i++) {
       const t = targets[group[i]];
       if (!(t > 0)) continue;
-      const v = scoreForShare(t, link, offsets ? offsets[i] : 0, ref);
+      const v = scoreForShare(t, link, offsets ? offsets[i] : 0);
       g[i] = isFinite(v) ? v : 1;   // beyond the map's cap: the goal is the cap, and the search gets as near as it can
     }
     return g;
@@ -145,8 +160,10 @@
     const above = (sc, idx) => { let a = 0; for (const c of idx) if (sc[c] >= target) a += ctx.count[c]; return a; };
     let tot = 0; for (let i = 0; i < ctx.count.length; i++) tot += ctx.count[i];
     const all = Array.from({ length: s.length }, (_, i) => i);
-    let steps = 0;
+    let steps = 0; const t0 = Date.now(); let timedOut = false;
     for (; steps < (opt.maxSteps || 400) && above(s, all) < tot / 2; steps++) {
+      if (opt.maxMs && Date.now() - t0 > opt.maxMs) { timedOut = true; break; }
+      if (opt.onStep) opt.onStep(steps);
       let best = -1, bestEff = 0, keep = null;
       const c0 = cost(ctx.routes, factor, cc).cost;
       for (let r = 0; r < n; r++) {
@@ -161,7 +178,7 @@
       factor[best] = keep.f; s = keep.s;
     }
     const reached = above(s, all) >= tot / 2;
-    return { factor, score: s, target, medianGroup: wmedian(s, ctx.count), reached, cost: cost(ctx.routes, factor, cc), steps };
+    return { factor, score: s, target, medianGroup: wmedian(s, ctx.count), reached, cost: cost(ctx.routes, factor, cc), steps, timedOut };
   }
 
 
@@ -193,6 +210,6 @@
     });
   }
 
-  const api = { record, compare, LEVELS, snap, MAX_HEADWAY_X, asCounts, scoreForShare, shareGoals, wmedian, solveEquality, COSTS, LAYOVER, MAX_FREQ_X, setCosts, price, routeLengths, vehicles, cost, groups, solveGoal };
+  const api = { record, compare, LEVELS, snap, MAX_HEADWAY_X, asCounts, shareAt, scoreForShare, shareGoals, wmedian, solveEquality, COSTS, LAYOVER, MAX_FREQ_X, setCosts, price, routeLengths, vehicles, cost, groups, solveGoal };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FlexScenarios = api;
 })(typeof self !== 'undefined' ? self : this);

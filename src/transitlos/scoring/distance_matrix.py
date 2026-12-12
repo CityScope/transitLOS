@@ -226,7 +226,7 @@ def build_intelligent_distance_matrix(
     current_sig: tuple[float, ...] | None = None
     current_group: list[float] = []
 
-    def _flush():
+    def _flush() -> None:
         if not current_group:
             return
         rep = current_group[-1]  # bucket's own max score -- any member works, all share `current_sig`

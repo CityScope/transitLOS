@@ -15,14 +15,12 @@ from .build import (
     RDYLGN_HEX,
     build_city_map,
     build_download_panel_block,
-    build_place_rank_panel_block,
 )
 from .routes import MODE_FALLBACK_COLOR, build_route_lines
 
 __all__ = [
     "build_city_map",
     "build_route_lines",
-    "build_place_rank_panel_block",
     "build_download_panel_block",
     "MODE_FALLBACK_COLOR",
     "RDYLGN_HEX",

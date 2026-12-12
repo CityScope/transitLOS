@@ -24,6 +24,7 @@ class CVResult:
     r2: dict
     skill: dict
     r2_controls_only: dict = field(default_factory=dict)
+    r2_vs_train_mean: dict = field(default_factory=dict)   # 1 - squared error / that of the group's average share of the training folds (what the model knows of the group; ``r2`` uses the test fold's own mean)
     mu: np.ndarray | None = None          # held-out predicted share
     nll: np.ndarray | None = None         # held-out loss per person
     w: np.ndarray | None = None           # the unit's weight in its fold (sums to 1 per fold)
@@ -33,18 +34,21 @@ class CVResult:
 
     @property
     def r2_mean(self) -> float:
+        """Mean held-out R2 over the groups."""
         return float(np.mean([v for v in self.r2.values() if v is not None]))
 
     @property
     def skill_mean(self) -> float:
+        """Mean held-out deviance skill over the groups."""
         return float(np.mean([v for v in self.skill.values() if v is not None]))
 
     def to_dict(self) -> dict:
+        """The results as a plain dict."""
         return {"r2": self.r2, "skill": self.skill, "r2_mean": self.r2_mean, "skill_mean": self.skill_mean, "r2_controls_only": self.r2_controls_only,
-                "coverage": self.coverage}
+                "r2_vs_train_mean": self.r2_vs_train_mean, "coverage": self.coverage}
 
 
-def _views(d: FitData, donors, controls, per_group=True):
+def _views(d: FitData, donors, controls, per_group: bool=True):
     """The donor groups' data and the others' (each with its own control columns), and the index of each view's units in `d`."""
     names = list(d.group_names)
     out = []
@@ -58,7 +62,7 @@ def _views(d: FitData, donors, controls, per_group=True):
     return out
 
 
-def evaluate(m: ScoreModel, d: FitData, X: np.ndarray, lam: float = 0.5):
+def evaluate(m: ScoreModel, d: FitData, X: np.ndarray, lam: float = 0.5) -> dict:
     """Held-out pieces on `d` (CPU): per unit the loss per person, the null loss, the predicted share and the weight, and per group the sums of
     squared error and of the variance of the observed share."""
     t = d.tensors("cpu")
@@ -90,7 +94,7 @@ def cv(d: FitData, spec: ModelSpec | None = None, controls: list | None = None, 
     vd, tgt = _views(d, donors, controls, per_group_controls)
     dd, Xd, ixd = vd
     names = list(d.group_names)
-    acc = {c: {"sse": 0.0, "sst": 0.0, "num": 0.0, "den": 0.0, "r0": 0.0} for c in names}
+    acc = {c: {"sse": 0.0, "sst": 0.0, "stm": 0.0, "num": 0.0, "den": 0.0, "r0": 0.0} for c in names}
     mu = np.full(d.n_unit, np.nan)
     nll = np.full(d.n_unit, np.nan)
     wv = np.zeros(d.n_unit)
@@ -98,7 +102,7 @@ def cv(d: FitData, spec: ModelSpec | None = None, controls: list | None = None, 
     inside, width, count = {c: 0.0 for c in names}, {c: 0.0 for c in names}, {c: 0 for c in names}
     losses = []
 
-    def add(view, model, tr, te, k):
+    def add(view, model, tr, te, k) -> None:
         dv, Xv, ix = view
         ev = evaluate(model, dv.select_units(te), Xv[te], lam)
         sel = ix[te]
@@ -108,6 +112,12 @@ def cv(d: FitData, spec: ModelSpec | None = None, controls: list | None = None, 
             a = acc[c]
             a["sse"] += ev["sse"][i]
             a["sst"] += ev["sst"][i]
+            gt, ge = tr & (dv.group == i), te & (dv.group == i)   # the group's average share of the training folds, the baseline of a model that knows only the level
+            if gt.any() and ge.any():
+                pt = np.clip(dv.y[gt] / np.maximum(dv.n[gt], 1e-9), 0, 1)
+                base = float(np.average(pt, weights=np.maximum(dv.weight[gt], 1e-12)))
+                pe = np.clip(dv.y[te] / np.maximum(dv.n[te], 1e-9), 0, 1)
+                a["stm"] += float((ev["w"][dv.group[te] == i] * (pe[dv.group[te] == i] - base) ** 2).sum())
             a["num"] += ev["num"][i]
             a["den"] += ev["den"][i]
         if reference:
@@ -133,7 +143,7 @@ def cv(d: FitData, spec: ModelSpec | None = None, controls: list | None = None, 
         trd, ted = dd.fold != k, dd.fold == k
         dtr = dd.select_units(trd)
         ttr = dtr.tensors(dev)
-        m, loss = fit_sequence(ttr, group_weights(ttr, dtr.weight, None, lam), None if Xd.shape[1] == 0 else torch.as_tensor(Xd[trd], dtype=torch.float64, device=dev),
+        m, loss = fit_sequence(ttr, group_weights(ttr, dtr.fit_weight, None, lam), None if Xd.shape[1] == 0 else torch.as_tensor(Xd[trd], dtype=torch.float64, device=dev),
                                Xd.shape[1], spec, starts, steps, seed=k, fixed=fixed, log=None)
         m = m.cpu()
         losses.append(loss)
@@ -149,9 +159,10 @@ def cv(d: FitData, spec: ModelSpec | None = None, controls: list | None = None, 
             log(f"  fold {k}: " + ", ".join(f"{c} R2 {1 - a['sse'] / a['sst']:.3f}" for c, a in acc.items() if a["sst"] > 0))
     r2 = {c: float(1 - a["sse"] / a["sst"]) for c, a in acc.items() if a["sst"] > 0}
     skill = {c: float(1 - a["num"] / a["den"]) for c, a in acc.items() if a["den"] > 0}
+    r2tm = {c: float(1 - a["sse"] / a["stm"]) for c, a in acc.items() if a["stm"] > 0}
     ref = {c: float(1 - a["r0"] / a["sst"]) for c, a in acc.items() if a["sst"] > 0 and reference}
     cov = {c: {"coverage": inside[c] / count[c], "mean_width": width[c] / count[c]} for c in names if count[c]} if coverage else {}
-    return CVResult(names, r2, skill, ref, mu, nll, wv, cluster, cov, losses)
+    return CVResult(names, r2, skill, ref, r2tm, mu, nll, wv, cluster, cov, losses)
 
 
 def paired_bootstrap(a: CVResult, b: CVResult, n_boot: int = 2000, seed: int = 0) -> dict:

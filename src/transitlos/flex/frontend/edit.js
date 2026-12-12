@@ -352,6 +352,21 @@
       return out;
     }
 
+    function rebuildOne(s) {   // the profiles of one station from its departures with the edits (the tiles of the station must be loaded)
+      const b = s * P;
+      let cand = E.stDel.has(s) ? [] : candidates(E.departures(s), E.T);
+      if (s < S0 && !E.tileOf.has(s) && !E.stDel.has(s))   // no departures exported for it: its own profiles stay, with what an edit adds
+        for (let j = 0; j < E.baseNp[s]; j++) cand.push({ mode: E.baseMd[b + j], h: E.baseHh[b + j], v: E.baseVv[b + j] });
+      const prof = selectProfiles(cand, P, q);
+      for (let j = 0; j < P; j++) {
+        const p = prof[j];
+        D.md[b + j] = p ? p.mode : -1; D.hh[b + j] = p ? p.h : 0; D.vv[b + j] = p ? p.v : 0;
+      }
+      D.np[s] = prof.length;
+    }
+    /* the same for a list of stations, without the async loading (the scenario searches evaluate many headway changes: the tiles are loaded once before) */
+    E.rebuildStations = function (list) { for (const s of list) rebuildOne(s); };
+
     /* every station an edit touches gets its profiles rebuilt; the others go back to the exported ones */
     E.apply = async function () {
       await E.load();
@@ -366,15 +381,7 @@
           D.md.set(E.baseMd.subarray(b, b + P), b); D.hh.set(E.baseHh.subarray(b, b + P), b); D.vv.set(E.baseVv.subarray(b, b + P), b); D.np[s] = E.baseNp[s];
           continue;
         }
-        let cand = E.stDel.has(s) ? [] : candidates(E.departures(s), E.T);
-        if (s < S0 && !E.tileOf.has(s) && !E.stDel.has(s))   // no departures exported for it: its own profiles stay, with what an edit adds
-          for (let j = 0; j < E.baseNp[s]; j++) cand.push({ mode: E.baseMd[b + j], h: E.baseHh[b + j], v: E.baseVv[b + j] });
-        const prof = selectProfiles(cand, P, q);
-        for (let j = 0; j < P; j++) {
-          const p = prof[j];
-          D.md[b + j] = p ? p.mode : -1; D.hh[b + j] = p ? p.h : 0; D.vv[b + j] = p ? p.v : 0;
-        }
-        D.np[s] = prof.length;
+        rebuildOne(s);
       }
       E.modified = touched;
       E.extras = [];   // cells of the new stations (not joined to an existing one)

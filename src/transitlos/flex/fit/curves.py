@@ -8,6 +8,7 @@ parameter vector (unconstrained: the model learns it).
 Families (`kind`):
     loglogistic   1 / (1 + (x / x50)^k)  (a half value and a steepness; the shape of the US fit)
     power         (x / ref)^-b           (a heavy tail: no cliff, a service far worse than the best still counts)
+    tail          f + (1 - f) * loglogistic  (a floor f in (0, ``TAIL_MAX``): even a very bad service keeps at least f of its value; the floor is fitted)
     exp           exp(-(x - ref) / s)    (a constant rate of loss)
     mono          free-form monotone curve between knots, linear in log x, with a second-difference penalty (`ModelSpec.smooth`)
     none          the curve is 1 everywhere (the speed curve switched off)
@@ -21,11 +22,13 @@ import torch.nn.functional as Fn
 
 #: bounds of the steepness / exponent of a curve (loglogistic k, power b)
 K_RANGE = {"headway": (0.5, 3.0), "speed": (0.5, 3.0), "walk": (0.8, 4.0)}
+#: largest floor of the ``tail`` family: the share of a service's value kept however bad its headway, speed or walking distance
+TAIL_MAX = 0.5
 B_RANGE = {"headway": (0.05, 2.5), "speed": (0.0, 2.0), "walk": (0.05, 2.0)}
 KNOTS = {"headway": [3.0, 5.0, 8.0, 12.0, 20.0, 30.0, 60.0, 120.0], "speed": [3.0, 5.0, 8.0, 12.0, 18.0, 27.0, 40.0, 60.0, 100.0],
          "walk": [1.0, 1.5, 2.2, 3.2, 4.5, 6.5, 9.0, 14.0]}   # knots of the walk curve are multiples of the floor
-KINDS = {"headway": ("loglogistic", "power", "exp", "mono"), "speed": ("loglogistic", "power", "mono", "none"),
-         "walk": ("loglogistic", "power", "exp", "mono")}
+KINDS = {"headway": ("loglogistic", "tail", "power", "exp", "mono"), "speed": ("loglogistic", "tail", "power", "mono", "none"),
+         "walk": ("loglogistic", "tail", "power", "exp", "mono")}
 
 
 def _ll(x):
@@ -33,6 +36,7 @@ def _ll(x):
 
 
 def bounded(x, lo_hi):
+    """Map an unbounded value to ``lo_hi`` with a sigmoid."""
     return lo_hi[0] + (lo_hi[1] - lo_hi[0]) * torch.sigmoid(x)
 
 
@@ -44,7 +48,8 @@ def _inv(k, lo_hi):
 class Family:
     """One curve: `name` ('headway', 'speed' or 'walk'), its `kind`, its reference point `ref` (value 1 there and beyond) and its direction."""
 
-    def __init__(self, name: str, kind: str, ref: float, k_max: float | None = None):
+    def __init__(self, name: str, kind: str, ref: float, k_max: float | None = None) -> None:
+        """Create the curve ``name`` of shape ``kind`` anchored at ``ref`` (the value where it equals 1)."""
         if kind not in KINDS[name]:
             raise ValueError(f"{name} curve: kind must be one of {KINDS[name]}, not {kind!r}")
         self.name, self.kind, self.ref = name, kind, float(ref)
@@ -60,12 +65,15 @@ class Family:
 
     @property
     def n(self) -> int:
-        return {"loglogistic": 2, "power": 1, "exp": 1, "mono": len(self.knots) - 1, "none": 0}[self.kind]
+        """Number of free parameters of the curve."""
+        return {"loglogistic": 2, "tail": 3, "power": 1, "exp": 1, "mono": len(self.knots) - 1, "none": 0}[self.kind]
 
     def init(self, scale: float) -> list:
         """A neutral start of the raw parameters (`scale`: a typical value of x: the half value or the exp scale)."""
         if self.kind == "loglogistic":
             return [math.log(scale), _inv(min(1.5, self.k_range[1] * 0.9), self.k_range)]
+        if self.kind == "tail":
+            return [math.log(scale), _inv(min(1.5, self.k_range[1] * 0.9), self.k_range), _inv(0.1, (0.0, TAIL_MAX))]
         if self.kind == "power":
             return [_inv(0.8 if self.name != "speed" else 0.5, self.b_range)]
         if self.kind == "exp":
@@ -74,11 +82,14 @@ class Family:
             return [math.log(math.expm1(0.25))] * (len(self.knots) - 1)
         return []
 
-    def randomize(self, rng, scale_range):
+    def randomize(self, rng, scale_range) -> list:
+        """Draw random starting parameters within ``scale_range`` using ``rng``."""
         import numpy as np
 
         if self.kind == "loglogistic":
             return [math.log(rng.uniform(*scale_range)), float(rng.normal(0, 1.5))]
+        if self.kind == "tail":
+            return [math.log(rng.uniform(*scale_range)), float(rng.normal(0, 1.5)), float(rng.normal(-1.0, 1.0))]
         if self.kind == "power":
             return [float(rng.normal(0, 1.5))]
         if self.kind == "exp":
@@ -98,6 +109,13 @@ class Family:
             sgn = -1.0 if self.up else 1.0
             f = lambda z: _ll(sgn * k * (torch.log(z) - raw[0]))  # noqa: E731
             return f(x) - f(torch.tensor(self.ref, device=x.device))
+        if self.kind == "tail":   # f + (1 - f) * loglogistic, relative to its value at the reference (so the curve is 1 there)
+            k = bounded(raw[1], self.k_range)
+            f = bounded(raw[2], (0.0, TAIL_MAX))
+            sgn = -1.0 if self.up else 1.0
+            ll = lambda z: torch.exp(_ll(sgn * k * (torch.log(z) - raw[0])))  # noqa: E731
+            top = ll(torch.tensor(self.ref, device=x.device))
+            return torch.log(f + (1 - f) * ll(x) / top)
         if self.kind == "power":
             b = bounded(raw[0], self.b_range)
             r = torch.log(x / self.ref)
@@ -130,6 +148,8 @@ class Family:
         r = raw.detach().cpu()
         if self.kind == "loglogistic":
             return {"x50": float(torch.exp(r[0])), "k": float(bounded(r[1], self.k_range))}
+        if self.kind == "tail":
+            return {"x50": float(torch.exp(r[0])), "k": float(bounded(r[1], self.k_range)), "floor": float(bounded(r[2], (0.0, TAIL_MAX)))}
         if self.kind == "power":
             return {"b": float(bounded(r[0], self.b_range))}
         if self.kind == "exp":
