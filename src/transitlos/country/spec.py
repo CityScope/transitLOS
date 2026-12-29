@@ -4,7 +4,7 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Callable, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -48,6 +48,7 @@ class CountrySpec:
         buildings_cache: Cache folder of the building footprints (``pycensus`` gba); None = the shared cache.
         metro_cache: Cache folder of the UN metropolitan areas and urban cores (``pycensus``); None = the shared cache.
         official_metro: The metropolitan areas are the official ones of the country (Europe: functional urban areas of Eurostat) and not those of the UN.
+        may_compete: From a feed folder to its route ids that may have competitors by law, a function of a module (``pyGTFSHandler.feed.Feed``); None: every route.
     """
 
     country: str
@@ -74,6 +75,7 @@ class CountrySpec:
     official_metro: bool = False
     water_files: Sequence[Path] = ()
     buildings_cache: Optional[Path] = None
+    may_compete: Optional[Callable[[str], Collection[str]]] = None
 
     # -- folders ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
     @property

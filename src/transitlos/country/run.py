@@ -52,12 +52,15 @@ def national(spec: CountrySpec) -> int:
     """The stations and profiles of all the feeds inside the country, and the interregional flags from the units' scored stop groups. Returns the station count."""
     from ..access import station_table
     from ..scoring import params as sc
+    from ..transit import repeated_trips
 
     cfg = spec.config()
     dirs = sorted(p for p in spec.feeds.iterdir() if p.is_dir() and not p.name.startswith("_"))
-    st, prof, cut, groups = station_table.build_by_unit(dirs, spec.polygons().geometry, cfg, spec.season, sc.DEFAULT, metric_crs=spec.metric_crs, routes_dir=spec.data / "editor_routes", log=log)
+    st, prof, cut, groups, repeated = station_table.build_by_unit(dirs, spec.polygons().geometry, cfg, spec.season, sc.DEFAULT, metric_crs=spec.metric_crs, routes_dir=spec.data / "editor_routes", log=log,
+                                                    may_compete=spec.may_compete)
     spec.scoring.mkdir(parents=True, exist_ok=True)
     groups.to_parquet(spec.scoring / "feed_groups.parquet")
+    repeated_trips.save(spec.scoring, repeated)
     used = groups.dropna(subset=["group"])
     (spec.scoring / "feed_days.json").write_text(json.dumps(dict(zip(used["feed"], used["day"].dt.strftime("%Y-%m-%d"))), indent=1, sort_keys=True))
     stops = pd.concat([_stops(f) for f in sorted((Path(spec.root) / spec.units_folder).glob("*/results/stops.parquet"))], ignore_index=True)
@@ -98,12 +101,18 @@ def part(spec: CountrySpec, folder: Path, osm_dir: Path) -> dict:
     from ..access import chunk_run
     from ..access.land_cells import LandCells, water_of
     from ..scoring import params as sc
+    from geohierarchy.h3_vector import cell_ids
 
+    from . import empty_cells
+
+    (Path(folder) / "scoring").mkdir(exist_ok=True)
     streets(spec, folder, osm_dir)
     st, prof, reach = load_national(spec)
     cells = pd.read_parquet(spec.downloads(Path(folder).name) / f"h3_res{RES}.parquet", columns=["h3_cell"])["h3_cell"].unique()
     bounds = gpd.read_file(Path(folder) / "aoi.gpkg").to_crs(4326).total_bounds
-    limit = LandCells.of_area(bounds, water_of(spec.water_files, bounds), np.array([int(c, 16) for c in cells], np.uint64), RES, spec.buildings_cache)
+    near = (st["lon"].between(bounds[0] - .02, bounds[2] + .02) & st["lat"].between(bounds[1] - .02, bounds[3] + .02)).to_numpy()      # 800 m and more
+    limit = LandCells.of_area(bounds, water_of(spec.water_files, bounds), cell_ids(cells), (st["lat"].to_numpy()[near], st["lon"].to_numpy()[near]), (), RES, spec.buildings_cache)
+    empty_cells.write_shown(spec, Path(folder).name, limit)
     p = chunk_run.run_part(folder, st, prof, spec.config(), sc.DEFAULT, RES, reach, limit=limit)
     log(f"{Path(folder).name}: part with {len(p.cells)} cells")
     return {"cells": int(len(p.cells)), **{k: v for k, v in p.stats.items() if isinstance(v, (int, float))}}

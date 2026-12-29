@@ -5,7 +5,7 @@ from typing import Any
 
 from datetime import date
 from pathlib import Path
-from typing import Dict
+from typing import Collection, Dict
 
 import geopandas as gpd
 import numpy as np
@@ -80,14 +80,14 @@ def station_count(points: Sequence[BaseGeometry], area: BaseGeometry, mode: str)
     return float(shapely.get_num_geometries(shapely.union_all(shapely.buffer(inside, STATION_M[mode]))))
 
 
-def mode_parts(gtfs_dir: Path, day: date, to_metric: pyproj.Transformer) -> Iterator[dict]:
-    """The service of a feed on ``day``, one mode at a time.
+def mode_parts(gtfs_dir: Path, day: date, to_metric: pyproj.Transformer, without: Collection[str] = ()) -> Iterator[dict]:
+    """The service of a feed on ``day``, one mode at a time, without the trips ``without`` (``vehicle_km.active_trips``).
 
     Yields:
         ``{"mode", "trips", "total_km", "speed", "fleet", "lines", "points", "pairs"}``: the active trips, the vehicle km of the whole feed, its commercial speed (km/h, NaN without times), the vehicles at the
         busiest moment, the lines (metric, None without any), the served stops (metric points) and a function that gives the `stop_pairs`.
     """
-    trips = active_trips(gtfs_dir, day)
+    trips = active_trips(gtfs_dir, day, without)
     modes = trip_modes(gtfs_dir)
     if not len(trips):
         return
@@ -132,7 +132,7 @@ def area_offer(gtfs_dir: Path, part: dict, areas_metric: gpd.GeoSeries, to_metri
     return {"vehicle_km": km, "vehicle_hours": km / speed if speed == speed else np.zeros(n), "vehicles": part["fleet"] * km / total if total > 0 else np.zeros(n)}
 
 
-def service_by_mode(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, to_metric: pyproj.Transformer, tracks: Dict[str, dict] | None = None) -> Dict[str, Dict[str, np.ndarray]]:
+def service_by_mode(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, to_metric: pyproj.Transformer, tracks: Dict[str, dict] | None = None, without: Collection[str] = ()) -> Dict[str, Dict[str, np.ndarray]]:
     """``{mode: {"vehicle_km", "vehicle_hours", "route_km", "stops", "vehicles"}}`` per area (arrays in the order of ``areas_metric``) on ``day``, per day.
 
     Vehicle hours inside an area are the vehicle km over the commercial speed of the mode in the whole feed; route km is the length of the mode's lines inside the
@@ -146,11 +146,12 @@ def service_by_mode(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, to_m
         to_metric: Transformer from EPSG:4326 to that CRS.
         tracks: Collects ``{mode: {"bands": [...], "points": [...], "pairs": [...]}}`` over several feeds, for ``route_km`` and ``stops`` of all of them together (`shared_tracks`) and the
             tracks they run on (``track_alignment``; ``pairs`` only for the modes on rails).
+        without: See ``vehicle_km.active_trips``.
     """
     n = len(areas_metric)
     out: Dict[str, Dict[str, np.ndarray]] = {}
     areas = np.asarray(areas_metric.values)
-    for part in mode_parts(gtfs_dir, day, to_metric):
+    for part in mode_parts(gtfs_dir, day, to_metric, without):
         mode, lines, points = part["mode"], part["lines"], part["points"]
         route_km = np.zeros(n)
         if lines is not None:

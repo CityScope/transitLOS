@@ -5,7 +5,7 @@
 
 Where the tracks run (underground, on bridges, at grade) is found on OpenStreetMap, weighted by the services (``transit.track_alignment``), in groups of municipalities: a city of more than :data:`CITY_PEOPLE`
 is a group of its own, the other municipalities of a unit are one group together. Every municipality is costed with the shares of its group, so the costs of a unit are the sum of its municipalities.
-A line or track that several feeds use is built once.
+A line or track that several feeds use is built once, and a trip that repeats a service of another feed is left out (``transit.repeated_trips``).
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def municipalities(spec: CountrySpec) -> gpd.GeoDataFrame:
     return m
 
 
-def _feed(folder_: Path, day: str, areas_file: Path, crs: int, out: Path) -> str:
+def _feed(folder_: Path, day: str, areas_file: Path, crs: int, out: Path, without: frozenset) -> str:
     """The parts of one feed (``transit.service_modes.mode_parts``) and its offer per municipality, into a file; what went wrong, or ''."""
     from ..transit.service_modes import area_offer, mode_parts
     from ..transit.track_alignment import USUAL
@@ -71,7 +71,7 @@ def _feed(folder_: Path, day: str, areas_file: Path, crs: int, out: Path) -> str
         areas = gpd.read_parquet(areas_file).geometry.reset_index(drop=True)
         to_metric = pyproj.Transformer.from_crs(4326, crs, always_xy=True)
         got = {}
-        for part in mode_parts(folder_, date.fromisoformat(day), to_metric):
+        for part in mode_parts(folder_, date.fromisoformat(day), to_metric, without):
             segments = np.zeros((0, 4), np.int32) if part["lines"] is None else _segments(part["lines"])
             got[part["mode"]] = {**area_offer(folder_, part, areas, to_metric), "segments": segments, "points": shapely.get_coordinates(part["points"]), "pairs": part["pairs"]() if part["mode"] in USUAL else None}
         tmp = out.with_suffix(".part")
@@ -106,15 +106,18 @@ def _built(job: tuple) -> tuple:
 
 
 def read_feeds(spec: CountrySpec, muni: gpd.GeoDataFrame, workers: int = 5) -> Dict[str, dict]:
-    """``{mode: {"vehicle_km", "vehicle_hours", "vehicles" (per municipality, a day), "segments", "points", "pairs" (one item per feed)}}``; every feed on its own day."""
+    """``{mode: {"vehicle_km", "vehicle_hours", "vehicles" (per municipality, a day), "segments", "points", "pairs" (one item per feed)}}``; every feed on its own day, without repeated trips."""
+    from ..transit.repeated_trips import load, mark
+
     work = folder(spec) / "feeds"
     work.mkdir(parents=True, exist_ok=True)
     areas_file = folder(spec) / "municipalities.parquet"
     muni.to_parquet(areas_file)
-    days, wrong = spec.feed_days(), {}
+    days, wrong, repeated = spec.feed_days(), {}, load(spec.scoring)
+    file = {k: work / f"{k}_{days[k]}{mark(repeated.get(k, ()))}.pkl" for k in days}
     size = lambda k: -(spec.feeds / k / "stop_times.txt").stat().st_size   # noqa: E731
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
-        jobs = {pool.submit(_feed, spec.feeds / k, days[k], areas_file, spec.metric_crs, work / f"{k}_{days[k]}.pkl"): k for k in sorted(days, key=size)}
+        jobs = {pool.submit(_feed, spec.feeds / k, days[k], areas_file, spec.metric_crs, file[k], repeated.get(k, frozenset())): k for k in sorted(days, key=size)}
         for j in as_completed(jobs):
             if j.result():
                 wrong[jobs[j]] = j.result()
@@ -123,7 +126,7 @@ def read_feeds(spec: CountrySpec, muni: gpd.GeoDataFrame, workers: int = 5) -> D
     log.info(f"{len(days)} feeds read")
     parts: Dict[str, dict] = {}
     for k in sorted(days):
-        for mode, v in pickle.loads((work / f"{k}_{days[k]}.pkl").read_bytes()).items():
+        for mode, v in pickle.loads(file[k].read_bytes()).items():
             t = parts.setdefault(mode, {**{c: np.zeros(len(muni)) for c in OFFER}, "segments": [], "points": [], "pairs": []})
             for c in OFFER:
                 t[c] += v[c]

@@ -102,9 +102,9 @@ DARK_JS = r"""(function(){
    +'html.mapdark #citySelectorBar,html.mapdark #cityDropdown{background:#23272e;color:#e8e8e8;}html.mapdark #cityDropdown .opt{border-color:#3a3f48;}html.mapdark #cityDropdown .opt:hover,html.mapdark #cityDropdown .opt.active{background:#2f3540;}'
    +'#statsButton,#downloadButton{bottom:12px !important;}#statsPanel{bottom:58px !important;}#downloadPanel{bottom:12px !important;}'
    +'#mapDarkBtn.fab{position:fixed;left:98px;bottom:10px;z-index:99999;width:34px;height:34px;border-radius:50%;border:none;box-shadow:0 1px 5px rgba(0,0,0,.35);font-size:16px;line-height:34px;padding:0;}'
-   +'html.mapdark #layer-switcher,html.mapdark #statsPanel,html.mapdark #top-center-bar,html.mapdark #downloadPanel,html.mapdark .maplibregl-popup-content,html.mapdark .maplibregl-ctrl-group,html.mapdark #colInfoPanel,html.mapdark #editSummaryBar,html.mapdark #route-toolbar,html.mapdark #statsButton,html.mapdark #mapDarkBtn.fab,html.mapdark #cityDropdown,html.mapdark #routeEditToggleBtn,html.mapdark button[title*="ownload"],html.mapdark #downloadBtn{filter:invert(.92) hue-rotate(180deg);}'
-   +'html.mapdark #mapLegend [style*="linear-gradient"],html.mapdark #mapLegend [style*="rgba(80,80,80"]{filter:invert(1) hue-rotate(180deg);}'
-   +'html.mapdark #mapLegend [id^=circleLegendC]{filter:invert(1);}'
+   +'html.mapdark #layer-switcher,html.mapdark #statsPanel,html.mapdark #top-center-bar,html.mapdark #downloadPanel,html.mapdark .maplibregl-popup-content,html.mapdark .maplibregl-ctrl-group,html.mapdark #colInfoPanel,html.mapdark #editSummaryBar,html.mapdark #route-toolbar,html.mapdark #statsButton,html.mapdark #mapDarkBtn.fab,html.mapdark #cityDropdown,html.mapdark #routeEditToggleBtn,html.mapdark button[title*="ownload"],html.mapdark #downloadBtn{filter:invert(.92) hue-rotate(180deg);}html.mapdark .maplibregl-ctrl-group button[title*="ownload"]{filter:none;}'
+   +'html.mapdark :is(#mapLegend,#layer-switcher) [style*="linear-gradient"],html.mapdark :is(#mapLegend,#layer-switcher) [style*="rgba(80,80,80"]{filter:invert(1) hue-rotate(180deg);}'
+   +'html.mapdark :is(#mapLegend,#layer-switcher) [id^=circleLegendC]{filter:invert(1);}'
    +'html.mapdark body,html.mapdark #overviewMap,html.mapdark #overviewMap .maplibregl-canvas-container{background:#0b0e14 !important;}'
    +'html.mapdark-full{filter:invert(.92) hue-rotate(180deg);background:#fff;}';
   var st=document.createElement('style'); st.textContent=CSS;
@@ -401,10 +401,11 @@ def add_mobile(html: str) -> str:
     """Gives a page the phone layout (once): a viewport tag when missing and ``web/frontend/mobile.js`` inlined (it acts only on small touch screens). A page that already loads ``js/mobile.js`` (the city-science pages) is left as it is."""
     if "js/mobile.js" in html or 'id="mobileBoot"' in html or "</body>" not in html:
         return html
-    src = Path(__file__).resolve().parents[1] / "web" / "frontend" / "mobile.js"
+    from transitlos.web.export import script_text
+
     if 'name="viewport"' not in html and "<head>" in html:
         html = html.replace("<head>", '<head><meta name="viewport" content="width=device-width, initial-scale=1">', 1)
-    tag = '<script id="mobileBoot">' + src.read_text(encoding="utf-8").replace("</script>", "<\\/script>") + "</script>\n"
+    tag = '<script id="mobileBoot">' + script_text("mobile.js").replace("</script>", "<\\/script>") + "</script>\n"
     i = html.rindex("</body>")
     return html[:i] + tag + html[i:]
 

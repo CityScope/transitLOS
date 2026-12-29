@@ -287,7 +287,8 @@ def route_data(feed: Feed, departures: pl.DataFrame, stations: pd.DataFrame, pre
 
 
 def group_candidates(gtfs_dirs: Sequence[Path], day: date, area: gpd.GeoDataFrame, prefix: str = "", log: Callable = print, own: Optional[BaseGeometry] = None, stops_sink: list | None = None,
-                     routes_sink: list | None = None, speed_method: Optional[str] = None, window_min: Optional[float] = None, window_direction: Optional[str] = None) -> pd.DataFrame:
+                     routes_sink: list | None = None, speed_method: Optional[str] = None, window_min: Optional[float] = None, window_direction: Optional[str] = None,
+                     may_compete: Optional[Callable] = None, trips_sink: list | None = None) -> pd.DataFrame:
     """Candidates of the stations of feeds loaded together on one day; the service several feeds publish is counted once (``Feed(resolve_feed_conflicts=...)``).
 
     Args:
@@ -302,6 +303,8 @@ def group_candidates(gtfs_dirs: Sequence[Path], day: date, area: gpd.GeoDataFram
         speed_method: See :func:`feed_candidates`.
         window_min: See :func:`feed_candidates`.
         window_direction: See :func:`feed_candidates`.
+        may_compete: Feed routes that may have competitors, by the law of the country (``pyGTFSHandler.feed.Feed``); None: every route.
+        trips_sink: Receives the trips of the day, kept or repeated (``Feed.day_trips``; :mod:`transitlos.transit.repeated_trips`).
 
     Returns:
         ``lat, lon, mode, cutoff, headway_min, speed_kmh``; empty without departures.
@@ -310,8 +313,11 @@ def group_candidates(gtfs_dirs: Sequence[Path], day: date, area: gpd.GeoDataFram
     from pyGTFSHandler.feed import Feed
 
     none = pd.DataFrame(columns=["lat", "lon", "mode", "cutoff", "headway_min", "speed_kmh"])
-    feed = Feed(gtfs_dirs=[str(d) for d in gtfs_dirs], aoi=area, start_date=day - timedelta(days=1), end_date=day + timedelta(days=1), stop_group_distance=STOP_GROUP_M)
+    feed = Feed(gtfs_dirs=[str(d) for d in gtfs_dirs], aoi=area, start_date=day - timedelta(days=1), end_date=day + timedelta(days=1), stop_group_distance=STOP_GROUP_M,
+                may_compete=may_compete)
     feed.dedupe_trips_for_day(day)
+    if trips_sink is not None and feed.day_trips is not None:
+        trips_sink.append(feed.day_trips)
     modes = feed_route_modes(feed)
     deps = feed_departures(feed, day, modes, speed_method=speed_method, window_min=window_min, window_direction=window_direction)
     if deps.is_empty():
@@ -334,7 +340,7 @@ def group_candidates(gtfs_dirs: Sequence[Path], day: date, area: gpd.GeoDataFram
 
 
 def state_candidates(gtfs_dirs: Sequence[Path], state_aoi: gpd.GeoDataFrame, log: Callable = print, stops_sink: list | None = None, speed_method: Optional[str] = None, window_min: Optional[float] = None,
-                     window_direction: Optional[str] = None, routes_sink: list | None = None) -> pd.DataFrame:
+                     window_direction: Optional[str] = None, routes_sink: list | None = None, trips_sink: list | None = None) -> pd.DataFrame:
     """Candidates of all stations inside an area: the feeds of each group of :func:`service_groups` together (:func:`group_candidates`).
 
     Args:
@@ -346,6 +352,7 @@ def state_candidates(gtfs_dirs: Sequence[Path], state_aoi: gpd.GeoDataFrame, log
         window_min: See :func:`feed_candidates`.
         window_direction: See :func:`feed_candidates`.
         routes_sink: Receives :func:`route_data` of each feed group.
+        trips_sink: See :func:`group_candidates`.
 
     Returns:
         The candidates.
@@ -357,7 +364,7 @@ def state_candidates(gtfs_dirs: Sequence[Path], state_aoi: gpd.GeoDataFrame, log
     for k, g in groups.dropna(subset=["group"]).groupby("group"):
         day = g["day"].iloc[0].date()
         log(f"group {int(k)}: {len(g)} feeds on {day}")
-        options = dict(area=state_aoi, log=log, stops_sink=stops_sink, routes_sink=routes_sink, speed_method=speed_method, window_min=window_min, window_direction=window_direction)
+        options = dict(area=state_aoi, log=log, stops_sink=stops_sink, routes_sink=routes_sink, trips_sink=trips_sink, speed_method=speed_method, window_min=window_min, window_direction=window_direction)
         try:
             frames.append(group_candidates(g["path"].tolist(), day, prefix=f"g{int(k)}:", **options))
         except Exception as exc:   # noqa: BLE001 - one bad feed must not discard the others

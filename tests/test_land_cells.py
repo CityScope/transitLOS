@@ -23,3 +23,12 @@ def test_built_open_and_water():
     land = ids([h3.latlng_to_cell(40.45, -3.7, 11), h3.latlng_to_cell(40.46, -3.7, 11)])
     limit = LandCells(built=np.r_[shore[:1], ids([middle]), land[:1]], water_centre=centre, water_most=most)
     assert limit(np.r_[ids([middle]), shore, land]).tolist() == [-1.0, BUILT_M, -1.0, BUILT_M, OPEN_M]
+
+
+def test_what_is_near_a_building_is_shown_and_reaches_farther():
+    middle = h3.latlng_to_cell(40.4, -3.7, 11)
+    ring = ids(h3.grid_ring(middle, 1))
+    wet, dry = ring[:1], ring[1:2]
+    limit = LandCells(built=ids([middle]), water_centre=wet, water_most=[], near=np.r_[wet, dry])
+    assert limit.shown.tolist() == sorted([*ids([middle]).tolist(), *dry.tolist()])
+    assert limit(np.r_[wet, dry, ring[2:3]]).tolist() == [-1.0, BUILT_M, OPEN_M]

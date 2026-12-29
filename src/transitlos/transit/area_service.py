@@ -35,7 +35,8 @@ TRACK_MARGIN_DEG = 0.3
 def compute_vehicle_km(city_dir: Union[str, Path], aoi: gpd.GeoDataFrame, core: gpd.GeoDataFrame | None = None, dates: dict | None = None, extra: dict | None = None, stops_per_feed: bool = False,
                       day_type: str = "weekday", country: str | None = None, region: str = "", pbf: Optional[Union[str, Path]] = None) -> dict:
     """Vehicle-km of the city's service by area, for the given ``dates`` and ``day_type``; with ``country`` also its costs, the tracks underground, on bridges and at
-    grade read from the OpenStreetMap extract ``pbf`` (without it, the usual mix of each mode)."""
+    grade read from the OpenStreetMap extract ``pbf`` (without it, the usual mix of each mode). Trips that the scoring found repeated are left out."""
+    from transitlos.transit.repeated_trips import load
     from transitlos.transit.vehicle_km import metric_crs_for, vehicle_km_by_area
 
     city_dir = pathlib.Path(city_dir)
@@ -64,11 +65,12 @@ def compute_vehicle_km(city_dir: Union[str, Path], aoi: gpd.GeoDataFrame, core: 
     total = {k: {"vehicle_km": 0.0, "trip_runs": 0.0} for k in names}
     modes: dict = {k: {} for k in names}   # per area and mode: vehicle km, vehicle hours, route km, stops of the day (for the costs)
     used, tracks, skipped = {}, {}, []
+    repeated = load(city_dir / "scoring")
     for d in sorted(p for p in (city_dir / "gtfs").iterdir() if p.is_dir() and (p / "stops.txt").is_file()):
         day = dates.get(d.name)
         if day is None:
             continue
-        km, runs = vehicle_km_by_area(d, day, areas, to_metric)
+        km, runs = vehicle_km_by_area(d, day, areas, to_metric, repeated.get(d.name, ()))
         if runs.sum() > 0 or km.sum() > 0:
             used[d.name] = day.isoformat()
         for n, name in enumerate(names):
@@ -78,7 +80,7 @@ def compute_vehicle_km(city_dir: Union[str, Path], aoi: gpd.GeoDataFrame, core: 
             try:
                 from transitlos.transit.service_modes import service_by_mode
 
-                for mode, vals in service_by_mode(d, day, areas, to_metric, tracks).items():
+                for mode, vals in service_by_mode(d, day, areas, to_metric, tracks, repeated.get(d.name, ())).items():
                     for n, name in enumerate(names):
                         m = modes[name].setdefault(mode, {"vehicle_km": 0.0, "vehicle_hours": 0.0, "route_km": 0.0, "stops": 0.0, "vehicles": 0.0})
                         for key in m:

@@ -1,10 +1,11 @@
 """Which H3 cells of an area get a level of service, and how far in a straight line they may be from a street.
 
-    limit = LandCells.of_area(bounds, water, inhabited, resolution=11)      # water: polygons of lakes, rivers and the sea (pygeofeatures.landuse)
+    limit = LandCells.of_area(bounds, water, inhabited, stations, resolution=11)      # water: polygons of lakes, rivers and the sea (pygeofeatures.landuse)
     compute_cell_stops(net, ..., limit=limit)
 
-A cell a street touches always counts; one without a street counts up to ``BUILT_M`` from the nearest one if it has a built area or residents, else up to ``OPEN_M``. A cell in a
-water body never counts: the centre in the water, or, for a cell with a built area, at least ``WET_SHARE`` of it.
+The map shows every cell within ``NEAR_BUILT_M`` of a built area or residents, within ``NEAR_STOP_M`` of a station, or on land where building is allowed (``LandCells.shown``). A cell a street touches always
+has a level of service; a shown one without a street has it up to ``BUILT_M`` from the nearest one, any other up to ``OPEN_M``. A cell in a water body never counts: the centre in the water, or, for a cell
+with a built area, at least ``WET_SHARE`` of it.
 """
 from __future__ import annotations
 
@@ -19,8 +20,10 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Union
 
-BUILT_M = 500.0      # longest straight line to a street of a cell with a built area
-OPEN_M = 100.0       # and of one without
+BUILT_M = 500.0      # longest straight line to a street of a shown cell
+OPEN_M = 100.0       # and of any other
+NEAR_BUILT_M = 200.0
+NEAR_STOP_M = 800.0
 WET_SHARE = 0.7      # a cell with a built area is in the water from this share of its area on
 
 
@@ -74,13 +77,28 @@ def covered_cells(polygons: Iterable[BaseGeometry], cells: np.ndarray, resolutio
 class LandCells:
     """``limit(cells) -> metres``: the longest straight line to a street of each cell, -1 for a cell in the water."""
 
-    def __init__(self, built: np.ndarray, water_centre: np.ndarray, water_most: np.ndarray) -> None:
+    def __init__(self, built: np.ndarray, water_centre: np.ndarray, water_most: np.ndarray, near: Sequence[int] = ()) -> None:
         self.built, self.water_centre, self.water_most = (np.unique(np.asarray(x, np.uint64)) for x in (built, water_centre, water_most))
+        near = np.union1d(self.built, np.asarray(near, np.uint64))
+        self.shown = near[~self._wet(near)]      # the cells the map shows, sorted
 
     @classmethod
-    def of_area(cls, bounds: Sequence[float], water: Iterable[BaseGeometry], inhabited: Optional[np.ndarray] = None, resolution: int = 11, cache_dir: Optional[Union[str, Path]] = None) -> "LandCells":
-        """From the buildings of the GlobalBuildingAtlas in the box ``bounds`` (west, south, east, north), the ``inhabited`` cells (uint64) and the polygons of the ``water``."""
+    def of_area(cls, bounds: Sequence[float], water: Iterable[BaseGeometry], inhabited: Optional[np.ndarray] = None, stations: Optional[tuple] = None, zoned: Iterable[BaseGeometry] = (),
+                resolution: int = 11, cache_dir: Optional[Union[str, Path]] = None) -> "LandCells":
+        """From the buildings of the GlobalBuildingAtlas around the box ``bounds`` (west, south, east, north).
+
+        Args:
+            bounds: The box (degrees).
+            water: Polygons of the water.
+            inhabited: Cells with residents (uint64).
+            stations: ``(latitudes, longitudes)`` of the stations.
+            zoned: Polygons of the land where building is allowed.
+            resolution: H3 resolution.
+            cache_dir: Cache of the buildings.
+        """
         import shapely
+        from geohierarchy.h3_convolution import dilate
+        from h3ronpy.vector import coordinates_to_cells
         from pygeofeatures.buildings.worldwide.gba import built_cells
 
         built = built_cells(tuple(bounds), resolution, cache_dir)
@@ -88,11 +106,16 @@ class LandCells:
             built = np.union1d(built, np.asarray(inhabited, np.uint64))
         w = shapely.make_valid(np.asarray(water))
         w = shapely.intersection(w[shapely.intersects(w, shapely.box(*bounds))], shapely.box(*bounds))
-        return cls(built, polygon_cells(w, resolution), covered_cells(w, built, resolution))
+        near = [dilate(built, NEAR_BUILT_M), polygon_cells(list(zoned), resolution)]
+        if stations is not None and len(stations[0]):
+            near.append(dilate(np.asarray(coordinates_to_cells(np.asarray(stations[0], float), np.asarray(stations[1], float), resolution)).astype(np.uint64), NEAR_STOP_M))
+        return cls(built, polygon_cells(w, resolution), covered_cells(w, built, resolution), np.unique(np.concatenate(near)))
+
+    def _wet(self, cells: np.ndarray) -> np.ndarray:
+        return np.where(_inside(cells, self.built), _inside(cells, self.water_most), _inside(cells, self.water_centre))
 
     def __call__(self, cells: np.ndarray) -> np.ndarray:
         cells = np.asarray(cells, np.uint64)
-        built = _inside(cells, self.built)
-        out = np.where(built, BUILT_M, OPEN_M)
-        out[np.where(built, _inside(cells, self.water_most), _inside(cells, self.water_centre))] = -1.0
+        out = np.where(_inside(cells, self.shown), BUILT_M, OPEN_M)
+        out[self._wet(cells)] = -1.0
         return out

@@ -145,6 +145,7 @@ def literature_cells(spec: CountrySpec, code: str, tag: str = "literature") -> N
     """``scoring/fit_cells_<tag>.parquet`` of a country without a fit of its own: the literature score of the unit's cells, no predicted share."""
     d = pd.read_parquet(spec.downloads(code) / "h3_res11.parquet", columns=["h3_cell", "population"])
     d = d[own_cells(spec, code, d["h3_cell"])].drop_duplicates("h3_cell")
+    empty_cells.score(spec, code)
     los = pd.read_parquet(spec.unit(code) / "scoring" / "scores_default.parquet", columns=["h3", "los"]).drop_duplicates("h3").set_index("h3")["los"]
     pd.DataFrame({"h3": d["h3_cell"].astype(str), "pop": d["population"].fillna(0.0), "los_fit": d["h3_cell"].astype(str).map(los).fillna(0.0), "share_fit": np.nan}).to_parquet(
         spec.unit(code) / "scoring" / f"fit_cells_{tag}.parquet", index=False)

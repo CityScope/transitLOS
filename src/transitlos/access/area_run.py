@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from transitlos.access.land_cells import LandCells
-    from typing import Optional
+    from typing import Callable, Optional
     from transitlos.scoring.params import ScoreParams
     from transitlos.access import core
 
@@ -55,6 +55,7 @@ def profiles(folder: Path, out: Path, cfg: core.Config, params: ScoreParams) -> 
 
     from transitlos.transit import profiles as pr
     from transitlos.transit import direction_subset as ds
+    from transitlos.transit import repeated_trips
 
     tag = f"{ds.SPEED_METHOD}{ds.SPEED_WINDOW_MIN:g}{ds.SPEED_WINDOW_DIRECTION}"
     cache = out / f"candidates_{tag}.parquet"
@@ -65,7 +66,7 @@ def profiles(folder: Path, out: Path, cfg: core.Config, params: ScoreParams) -> 
     newest = max([d.stat().st_mtime for d in dirs] + [f.stat().st_mtime for d in dirs for f in d.iterdir() if f.is_file()], default=0.0)
     fresh = cache.is_file() and cache.stat().st_mtime >= newest and json.loads((out / "run.json").read_text()).get("feeds") == [d.name for d in dirs] \
         if (out / "run.json").is_file() else False
-    fresh = fresh and all(p.is_file() and p.stat().st_mtime >= newest for p in rfiles)
+    fresh = fresh and all(p.is_file() and p.stat().st_mtime >= newest for p in [*rfiles, out / repeated_trips.FILE])
     if fresh:   # the cache is kept only while the city's feeds are the same folders and none changed since
         cand = pd.read_parquet(cache)
         log(f"candidates: {len(cand)} rows (cache)")
@@ -73,7 +74,9 @@ def profiles(folder: Path, out: Path, cfg: core.Config, params: ScoreParams) -> 
         aoi = gpd.read_file(folder / "aoi.gpkg")[["geometry"]].to_crs(4326)
         sink: list = []
         rsink: list = []
-        cand = pr.state_candidates(dirs, aoi, log=log, stops_sink=sink, routes_sink=rsink)
+        tsink: list = []
+        cand = pr.state_candidates(dirs, aoi, log=log, stops_sink=sink, routes_sink=rsink, trips_sink=tsink)
+        repeated_trips.save(out, repeated_trips.combine(tsink))
         cand.to_parquet(cache)
         save_routes(rsink, rfiles)
         if sink:
@@ -110,8 +113,8 @@ def route_parts(folder: Path) -> list:
     return [(pd.read_parquet(files[0]), pd.read_parquet(files[1]), gpd.read_parquet(files[2]))]
 
 
-def land(folder: Path, water: object, cache_dir: Optional[Path] = None) -> LandCells:
-    """The hexagons of an area that get a level of service (:class:`transitlos.access.land_cells.LandCells`), from its box, its table of residents and its ``water``
+def land(folder: Path, stations: pd.DataFrame, water: object, cache_dir: Optional[Path] = None) -> LandCells:
+    """The hexagons of an area that get a level of service (:class:`transitlos.access.land_cells.LandCells`), from its box, its ``stations``, its table of residents and its ``water``
     files; ``cache_dir``: the cache with the building footprints (None: the shared one)."""
     import geopandas as gpd
 
@@ -122,10 +125,10 @@ def land(folder: Path, water: object, cache_dir: Optional[Path] = None) -> LandC
     if f.is_file():
         people = np.array([int(c, 16) for c in pd.read_parquet(f, columns=["h3_cell"])["h3_cell"].unique()], np.uint64)
     bounds = gpd.read_file(folder / "aoi.gpkg").to_crs(4326).total_bounds
-    return LandCells.of_area(bounds, water_of(water, bounds), people, RES, cache_dir)
+    return LandCells.of_area(bounds, water_of(water, bounds), people, (stations.lat.to_numpy(), stations.lon.to_numpy()), (), RES, cache_dir)
 
 
-def run(folder: Path, cfg: Optional[core.Config] = None, params: Optional[ScoreParams] = None, reach: Optional[np.ndarray] = None, limit: object = None) -> dict:
+def run(folder: Path, cfg: Optional[core.Config] = None, params: Optional[ScoreParams] = None, reach: Optional[Callable] = None, limit: Optional[Callable] = None) -> dict:
     """One area end to end (see the module docstring).
 
     Args:
@@ -133,7 +136,7 @@ def run(folder: Path, cfg: Optional[core.Config] = None, params: Optional[ScoreP
         cfg: ``core.Config`` (default ``config()``).
         params: Score parameters (default ``scoring.params.DEFAULT``).
         reach: Optional ``f(stations) -> float32 array`` of the search reach per station in metres (``None`` = the configuration's reach for all).
-        limit: The hexagons that count and their longest straight line to a street (:func:`land`); None: only those a street touches.
+        limit: ``f(stations)``: the hexagons that count and their longest straight line to a street (:func:`land`); None: only those a street touches.
 
     Returns:
         The run summary (also written to ``<city>/scoring/run.json``).
@@ -156,6 +159,9 @@ def run(folder: Path, cfg: Optional[core.Config] = None, params: Optional[ScoreP
     res["stations"] = int(len(stations))
     log(f"stations {len(stations)} (profiles per station {stations.n_profiles.value_counts().sort_index().to_dict()})")
 
+    limit = None if limit is None else limit(stations)
+    if limit is not None:
+        pd.DataFrame({"cell": limit.shown}).to_parquet(out / "shown_cells.parquet")
     t = time.time()
     net = Net.load(folder / "streets")
     log(f"network: {net.n} nodes, {len(net.eu)} edges ({time.time() - t:.0f}s)")

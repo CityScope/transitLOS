@@ -30,6 +30,7 @@ window.__statsTab = __PY_2__;
 // scenario to pull recomputed level_of_service values for. See getStatsData's
 // `scenario` param and `__secondaryScenarioValue` below.
 
+//__FM__num#0
 //__FM__math#0
 function __accessBin(s) {
   // 2026-09-23: level_of_service is now stored on a 0-100 scale (was 0-1) --

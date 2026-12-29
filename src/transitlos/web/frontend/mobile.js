@@ -1,10 +1,12 @@
+//__FM__phone#0
 /* Phone layout: loaded by every map, active only on a small touch screen (a phone), so a computer gets the same page as before.
  * The controls start collapsed (the legend stays), the top bar sits under the map buttons, the statistics open as a bottom sheet over the lower half of the map
  * and every control is big enough to touch.
  */
 (function () {
   if (window.__ptlosMobile) return; window.__ptlosMobile = true;   // the page baked with the map and the scoring page both load this file
-  const small = () => (window.matchMedia && matchMedia('(max-width: 760px)').matches) || (('ontouchstart' in window || navigator.maxTouchPoints > 0) && Math.min(screen.width, screen.height) < 820 && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''));
+  window.__phoneLayout = true;   // fancymaps leaves the phone layout to this file
+  const small = FancyMaps.phone.is;
   // a computer: the download button joins the button bar next to the 3D and language buttons (the panel opens beside the bar)
   const desktopBar = () => {
     const st = document.createElement('style');
@@ -99,9 +101,7 @@
     if (!document.getElementById('sheetHandle')) {
       const h = document.createElement('div'); h.id = 'sheetHandle'; h.innerHTML = '<i></i>'; h.title = '';
       const grow = (tall) => { const on = sp.classList.toggle('ptlos-tall', tall === undefined ? !sp.classList.contains('ptlos-tall') : tall); document.documentElement.classList.toggle('ptlos-sheet-tall', on); };
-      let y0 = null; h.addEventListener('click', () => grow());
-      h.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
-      h.addEventListener('touchend', (e) => { if (y0 === null) return; const d = e.changedTouches[0].clientY - y0; y0 = null; if (d < -25) grow(true); else if (d > 25) grow(false); });
+      FancyMaps.phone.drag(h, grow);
       sp.insertBefore(h, sp.firstChild);
     }
   }, 500);

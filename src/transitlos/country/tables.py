@@ -15,7 +15,9 @@ import shapely
 
 from pycensus.derived_columns import add_housing_columns, add_worldpop_shares
 
+from ..map.empty_cells import outlines
 from ..web.mode_columns import page_columns
+from . import empty_cells
 from .spec import CountrySpec
 
 H3_RES = (5, 7, 8, 9, 10, 11)
@@ -39,10 +41,13 @@ def own_cells(spec: CountrySpec, code: str, cells: pd.Series) -> np.ndarray:
 
 
 def hex_frame(spec: CountrySpec, code: str, res: int, circles: bool = False, sample: Optional[int] = None) -> Optional[gpd.GeoDataFrame]:
-    """:func:`cells` as hexagons or points; ``sample``: at most about so many, the extremes of every column among them. None without a table."""
+    """:func:`cells` as hexagons or points; ``sample``: at most about so many, the extremes of every column among them. All hexagons include those of :mod:`.empty_cells`. None without a table."""
     if not (spec.downloads(code) / f"h3_res{res}.parquet").is_file():
         return None
     df = cells(spec, code, res)
+    if not sample and not circles:
+        empty = empty_cells.rows(spec, code, res, df["h3_cell"])
+        df = pd.concat([df, empty], ignore_index=True) if len(empty) else df
     if sample and len(df) > sample:
         pick = {*df.sample(sample, random_state=0).index}
         for c in df.select_dtypes("number").columns:
@@ -51,7 +56,7 @@ def hex_frame(spec: CountrySpec, code: str, res: int, circles: bool = False, sam
         df = df.loc[sorted(pick)].reset_index(drop=True)
     ids = df["h3_cell"].tolist()
     geoms = (shapely.points([h3.cell_to_latlng(c)[1] for c in ids], [h3.cell_to_latlng(c)[0] for c in ids]) if circles
-             else [shapely.Polygon([(lon, lat) for lat, lon in h3.cell_to_boundary(c)]) for c in ids])
+             else outlines(ids))
     return gpd.GeoDataFrame(df, geometry=geoms, crs=4326)
 
 

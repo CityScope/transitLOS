@@ -10,11 +10,13 @@ from typing import Sequence
 
 import numpy as np
 import pandas as pd
+import polars as pl
 import shapely
 
 from transitlos.access import core
 from transitlos.scoring import params as sc
 from transitlos.transit import profiles as pr
+from transitlos.transit import repeated_trips
 
 from typing import TYPE_CHECKING
 
@@ -58,7 +60,7 @@ def build(regions: Sequence, cfg: core.Config, params: ScoreParams = sc.DEFAULT,
 
 def _unit(job: tuple) -> tuple:
     """Candidates (and editor files) of one unit and feed group, in a worker process."""
-    unit, own, group, paths, day, margin_m, crs, routes_dir = job
+    unit, own, group, paths, day, margin_m, crs, routes_dir, may_compete = job
     import geopandas as gpd
     from pyGTFSHandler.errors import NoServiceError
 
@@ -67,18 +69,19 @@ def _unit(job: tuple) -> tuple:
     try:
         near = [p for p in paths if _stops_in(p, area.geometry.iloc[0])]
         if not near:
-            return unit, group, None, ""
+            return unit, group, None, "", []
         stops, routes = ([], []) if routes_dir else (None, None)
-        c = pr.group_candidates(near, day, area, prefix=f"{unit}_{group}:", log=said.append, own=own, stops_sink=stops, routes_sink=routes)
+        trips: list = []
+        c = pr.group_candidates(near, day, area, prefix=f"{unit}_{group}:", log=said.append, own=own, stops_sink=stops, routes_sink=routes, may_compete=may_compete, trips_sink=trips)
         if routes:
             names = stops[0].sort_values("weight", ascending=False).drop_duplicates(["station_lat", "station_lon"])[["station_lat", "station_lon", "stop_name"]].set_axis(["lat", "lon", "name"], axis=1)
             for kind, table in zip(EDITOR_KINDS, (*routes[0], names)):
                 table.to_parquet(Path(routes_dir) / f"{unit}_{group}_{kind}.parquet")
-        return unit, group, c, f"{len(near)} feeds; " + "; ".join(said)
+        return unit, group, c, f"{len(near)} feeds; " + "; ".join(said), trips
     except NoServiceError:
-        return unit, group, None, ""
+        return unit, group, None, "", []
     except Exception as exc:  # noqa: BLE001 - reported by the caller, which stops
-        return unit, group, None, "ERROR " + repr(exc)[:300]
+        return unit, group, None, "ERROR " + repr(exc)[:300], []
 
 
 def _stops_in(feed: Path, area: BaseGeometry) -> bool:
@@ -110,7 +113,7 @@ def with_edges(units: gpd.GeoSeries, edge_m: float, metric_crs: int = 3035) -> g
 
 
 def build_by_unit(feeds: Sequence, units: gpd.GeoSeries, cfg: core.Config, season: tuple, params: ScoreParams = sc.DEFAULT, margin_m: float = 25_000.0, metric_crs: int = 3035, edge_m: float = EDGE_M,
-                  routes_dir: Path | None = None, workers: int = 3, log: Callable = print) -> tuple[pd.DataFrame, core.Profiles, np.ndarray, pd.DataFrame]:
+                  routes_dir: Path | None = None, workers: int = 3, log: Callable = print, may_compete: Callable | None = None) -> tuple[pd.DataFrame, core.Profiles, np.ndarray, pd.DataFrame, pl.DataFrame]:
     """As :func:`build` for a country whose feeds cover different dates: the feeds that share a service day are measured together (``profiles.service_groups``, decided once for the country), unit by unit.
 
     Args:
@@ -125,9 +128,10 @@ def build_by_unit(feeds: Sequence, units: gpd.GeoSeries, cfg: core.Config, seaso
         routes_dir: Folder for the editor's tables, ``<unit>_<group>_<kind>.parquet``; None writes none.
         workers: Units measured at once (a large one takes about 14 GB).
         log: Progress function.
+        may_compete: Feed routes that may have competitors, by the law of the country (``pyGTFSHandler.feed.Feed``); None: every route. It goes to other processes: a function of a module.
 
     Returns:
-        ``(stations [lat, lon, cropped, feed_group], core.Profiles, cut, groups)``.
+        ``(stations [lat, lon, cropped, feed_group], core.Profiles, cut, groups, repeated trips)``, the last from :func:`transitlos.transit.repeated_trips.combine`.
     """
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
@@ -139,12 +143,13 @@ def build_by_unit(feeds: Sequence, units: gpd.GeoSeries, cfg: core.Config, seaso
         for f in Path(routes_dir).glob("*.parquet"):
             f.unlink()
     size = {p: (Path(p) / "stop_times.txt").stat().st_size for p in groups["path"]}
-    jobs = [(str(u), own, int(k), g["path"].tolist(), g["day"].iloc[0].date(), margin_m, metric_crs, routes_dir)
+    jobs = [(str(u), own, int(k), g["path"].tolist(), g["day"].iloc[0].date(), margin_m, metric_crs, routes_dir, may_compete)
             for k, g in sorted(groups.dropna(subset=["group"]).groupby("group"), key=lambda x: -sum(size[p] for p in x[1]["path"])) for u, own in with_edges(units, edge_m, metric_crs).items()]
-    frames = []
+    frames, trips = [], []
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), max_tasks_per_child=1) as pool:
         for i, j in enumerate(as_completed([pool.submit(_unit, job) for job in jobs])):
-            unit, group, c, said = j.result()
+            unit, group, c, said, day_trips = j.result()
+            trips += day_trips
             if said.startswith("ERROR"):
                 raise RuntimeError(f"unit {unit}, group {group}: {said}")
             if said:
@@ -153,7 +158,7 @@ def build_by_unit(feeds: Sequence, units: gpd.GeoSeries, cfg: core.Config, seaso
                 frames.append(c.assign(feed_group=group))
     stations, prof, cut = pr.select(pd.concat(frames, ignore_index=True), cfg, params)
     st = pd.DataFrame({"lat": stations.lat.to_numpy(), "lon": stations.lon.to_numpy(), "cropped": stations.dropped.to_numpy().astype(np.uint8), "feed_group": stations.feed_group.to_numpy()})
-    return st, prof, cut, groups
+    return st, prof, cut, groups, repeated_trips.combine(trips)
 
 
 def attach_levels(stations: pd.DataFrame, stops: pd.DataFrame, radius_m: float = 150.0, crs: int = 3857) -> pd.DataFrame:

@@ -3,6 +3,7 @@ from datetime import date
 
 import geopandas as gpd
 import pandas as pd
+import polars as pl
 import pytest
 from shapely.geometry import box
 
@@ -43,3 +44,11 @@ def test_two_feeds_of_one_line_have_the_headway_of_one(tmp_path):
     both = pr.group_candidates([x, y], DAY, AREA, log=said.append)
     assert both["headway_min"].min() == pytest.approx(one["headway_min"].min())
     assert any("published twice" in s for s in said)
+
+
+def test_the_repeated_trips_are_told(tmp_path):
+    x, y = _feed(tmp_path, "x", 0, 4), _feed(tmp_path, "y", 7, 3)
+    trips: list = []
+    pr.group_candidates([x, y], DAY, AREA, trips_sink=trips)
+    kept = trips[0].group_by("feed").agg(pl.col("kept").mean(), pl.len()).sort("feed")
+    assert kept.rows() == [("x", 1.0, 144), ("y", 0.0, 108)]

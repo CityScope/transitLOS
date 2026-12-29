@@ -204,12 +204,12 @@ function renderDiscretization() {
   xTicks.forEach(function(t) {
     var x = px(t);
     axes += '<line x1="' + x + '" y1="' + (h - padB) + '" x2="' + x + '" y2="' + (h - padB + 4) + '" stroke="#999"></line>';
-    axes += '<text x="' + x + '" y="' + (h - padB + 15) + '" font-size="9" text-anchor="middle">' + t.toFixed(1) + '</text>';
+    axes += '<text x="' + x + '" y="' + (h - padB + 15) + '" font-size="9" text-anchor="middle">' + __short(t) + '</text>';
   });
   yTicks.forEach(function(t) {
     var y = py(t);
     axes += '<line x1="' + (padL - 4) + '" y1="' + y + '" x2="' + padL + '" y2="' + y + '"stroke="#999"></line>';
-    axes += '<text x="' + (padL - 7) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end">' + t.toFixed(1) + '</text>';
+    axes += '<text x="' + (padL - 7) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end">' + __short(t) + '</text>';
     axes += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="#eee"></line>';
   });
   var labels = '<text x="' + (padL + (w - padL - padR) / 2) + '" y="' + (h - 4) + '" font-size="10" text-anchor="middle" fill="#444">' + xLabel + '</text>' +

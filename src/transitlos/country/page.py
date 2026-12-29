@@ -81,14 +81,15 @@ def write(html_path: Union[str, Path], conf: dict, table: bool = True) -> None:
 
     from ..map import translations
     from ..map.buildstamp import write_stamped
+    from ..web.export import copy_script
 
     path = Path(html_path)
     js = path.parent / "js"
     js.mkdir(exist_ok=True)
-    places = (Path(__file__).resolve().parents[1] / "web" / "frontend",)
-    other = {"sample_db.js": Path(fancymaps.__file__).parent / "frontend" / "sampledb.js"}   # the sample store of the browser
+    shutil.copy2(Path(fancymaps.__file__).parent / "frontend" / "sampledb.js", js / "sample_db.js")   # the sample store of the browser
     for m in (*MODULES, *SCORING, *EDITOR, *(TABLE[:1] if table else ())):
-        shutil.copy2(other.get(m) or next(d / m for d in places if (d / m).is_file()), js / m)
+        if m != "sample_db.js":
+            copy_script(m, js)
     translations.write(path.parent / "i18n")
     write_stamped(path, dress(path.read_text(encoding="utf-8"), conf, table))
 

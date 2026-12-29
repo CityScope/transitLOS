@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from fancymaps.panels.shared import expand
 
 from transitlos.web.line_store import write_lines
 from transitlos.scoring import shapes
@@ -30,6 +31,28 @@ from transitlos.scoring.params import DEFAULT, Curve, ScoreParams
 from typing import Optional, Sequence
 
 FRONTEND = Path(__file__).resolve().parent / "frontend"
+
+
+def script_text(name: str) -> str:
+    """A script of ``frontend`` with fancymaps' shared code in place of its ``//__FM__`` lines.
+
+    Args:
+        name: File name.
+
+    Returns:
+        JavaScript.
+    """
+    return expand((FRONTEND / name).read_text(encoding="utf-8"))
+
+
+def copy_script(name: str, folder: Path) -> None:
+    """Writes :func:`script_text` to ``folder / name``.
+
+    Args:
+        name: File name.
+        folder: Existing folder.
+    """
+    (folder / name).write_text(script_text(name), encoding="utf-8")
 
 
 def shape_catalog() -> dict:

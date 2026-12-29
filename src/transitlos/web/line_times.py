@@ -18,7 +18,7 @@ import json
 import shutil
 from datetime import date, timedelta
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Collection, List, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -26,7 +26,7 @@ import pandas as pd
 TILE_DEG = 0.25
 
 
-def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame, max_speed: Optional[float] = None) -> Optional[dict]:
+def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame, max_speed: Optional[float] = None, without: Collection[str] = ()) -> Optional[dict]:
     """The lines of one feed on its service day.
 
     Args:
@@ -34,6 +34,7 @@ def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame
         day: The service day the headways are measured on.
         aoi: The area (GeoDataFrame).
         max_speed: Cap of the speeds (km/h), as in the scoring.
+        without: Trips to leave out (:mod:`transitlos.transit.repeated_trips`).
 
     Returns:
         ``{"stations": [[lon, lat, name]], "lines": [{id, name, long, color, text, mode, trips, km, h, v, st, hs, vs, tiles}]}`` (``st`` indexes ``stations``) or None without service.
@@ -44,6 +45,8 @@ def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame
     from transitlos.web.export import service_at_stations
 
     feed = Feed(gtfs_dirs=[str(gtfs_dir)], aoi=aoi, start_date=day - timedelta(days=1), end_date=day + timedelta(days=1), stop_group_distance=pr.STOP_GROUP_M)
+    if without:
+        feed.drop_trips(without)
     dep = pr.feed_departures(feed, day, pr.feed_route_modes(feed))
     if dep.is_empty():
         return None

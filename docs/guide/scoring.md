@@ -15,12 +15,15 @@ The same rule for every map (`transitlos.access.land_cells`, passed as `limit` t
 | Hexagon | Walk to the street |
 |---|---|
 | touched by a street | none |
-| no street, with a built area (or residents) inside | a straight line to the nearest street, up to 500 m |
-| no street, nothing built | a straight line, up to 100 m |
+| no street, shown (below) | a straight line to the nearest street, up to 500 m |
+| no street, not shown | a straight line, up to 100 m |
 | in a lake, a river or the sea | never counts (its centre in the water; with a built area or residents, at least 70 % of it) |
 
 The straight line is part of the walking distance; beyond the limit the hexagon is left out. Buildings: GlobalBuildingAtlas (`pycensus...gba.built_cells`: every hexagon a footprint touches). Water: OpenStreetMap
 (`pygeofeatures.landuse`). A line only goes to the *nearest* street joined to the network, never past it to a farther one.
+
+A map shows every hexagon within 200 m of a built area or residents, within 800 m of a station, or in zoned land when a source is given (`LandCells.shown`). Those without people or jobs are *empty*: `scoring/shown_cells.parquet` and
+`empty_cells.parquet` hold their id and level of service, only the hexagon tiles read them, and no table, mean, statistic or fit does.
 
 ## What is stored
 | File | Content |

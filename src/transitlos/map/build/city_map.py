@@ -10,6 +10,7 @@ import warnings
 import os
 from typing import Dict, Hashable, List, Optional, Tuple
 import geopandas as gpd
+import pandas as pd
 
 from .fields import (
     _DEFAULT_CIRCLE_FIELDS,
@@ -188,15 +189,16 @@ def _extra_levels(_id_col: Callable, _level_frame: Callable, _popup_fields: Call
 def _hexagon_circle_levels(_apply_zoom_bands: Callable, _level_frame: Callable, _popup_fields: Callable, _use_external_writers: Callable, default_circle_field:
         Optional[str], h3_by_resolution: Dict[int, gpd.GeoDataFrame], opacity_field_domains: Dict[str, tuple], out_dir: str, radius_field_domains: Dict[str, tuple],
         radius_field_domains_by_res: Dict[int, Dict[str, tuple]], renderer: str, resolutions: List[int], resolutions_levels: List[str], score_col: str, score_domain:
-        Tuple[float, float], shape_popup_js: str, skip_tile_build: bool, tiles_dir_rel: str, use_pmtiles: bool, zoom_bands: Dict[str, tuple]) -> Dict[str, Any]:
-    """The hexagon and circle maps."""
+        Tuple[float, float], shape_popup_js: str, skip_tile_build: bool, tiles_dir_rel: str, use_pmtiles: bool, zoom_bands: Dict[str, tuple], empty: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
+    """The hexagon and circle maps; ``empty``: the hexagons without people (:mod:`transitlos.map.empty_cells`)."""
+    from .. import empty_cells
     from geohierarchy import Max
     from geohierarchy.core import GeoHierarchy
     from fancymaps.map.hierarchy import HierarchyMap
     # --- "hexagons" shape: h3 polygons colored/opacity'd by poly_style ---
     gh_hex = GeoHierarchy(crs=4326)
     for res in resolutions:
-        gh_hex.add_level(f"h3_{res}", _level_frame(h3_by_resolution[res], "h3_cell"), id_col="h3_cell", agg=Max())
+        gh_hex.add_level(f"h3_{res}", empty_cells.add(_level_frame(h3_by_resolution[res], "h3_cell"), None if skip_tile_build else empty, res), id_col="h3_cell", agg=Max())
     hex_map = HierarchyMap(gh_hex, levels=resolutions_levels, tiles_dir=str(os.path.join(tiles_dir_rel, "hexagons")), use_pmtiles=use_pmtiles, extract_xyz=(renderer == "folium"))
     for res in resolutions:
         hex_map.configure_level(
@@ -261,6 +263,7 @@ def _hexagon_circle_levels(_apply_zoom_bands: Callable, _level_frame: Callable, 
             # "polygon"/fill kind silently renders nothing (fill layers only
             # draw Polygon/MultiPolygon features).
             layer_type="circle",
+            feature_filter=["has", "population"] if "population" in h3_by_resolution[res] else None,   # an empty hexagon has no circle
             maplibre_paint=_score_maplibre_paint(
                 "circle", score_col, score_domain,
                 radius_field_domains=_res_radius_domains,
@@ -531,6 +534,7 @@ def build_city_map(
     special_level_labels: Optional[Dict[str, str]] = None,
     include_streets: bool = True,
     include_development: bool = True,
+    empty_cells: Optional[pd.DataFrame] = None,
 ) -> str:
     """Build and save one city's transit-LOS map (`include_streets` / `include_development` = False: no street / development layer).
 
@@ -632,6 +636,7 @@ def build_city_map(
             /styling *fields*) hasn't changed since tiles were last built --
             if it has, the map will render stale or missing data using the
             new wrapper's styling logic.
+        empty_cells: Hexagons without people to draw (:mod:`transitlos.map.empty_cells`).
         enable_place_comparison: Whether the stats panel's "Place rank" tab
             (cross-city, population-weighted median level_of_service, ranked
             across the `CS_transitLOS` multi-city roster -- see
@@ -731,7 +736,7 @@ def build_city_map(
     _warn_ctx.__enter__()
     warnings.filterwarnings("ignore", category=UserWarning, module="geohierarchy.*")
 
-    named_maps = _hexagon_circle_levels(_apply_zoom_bands, _level_frame, _popup_fields, _use_external_writers, default_circle_field, h3_by_resolution, opacity_field_domains, out_dir, radius_field_domains, radius_field_domains_by_res, renderer, resolutions, resolutions_levels, score_col, score_domain, shape_popup_js, skip_tile_build, tiles_dir_rel, use_pmtiles, zoom_bands)
+    named_maps = _hexagon_circle_levels(_apply_zoom_bands, _level_frame, _popup_fields, _use_external_writers, default_circle_field, h3_by_resolution, opacity_field_domains, out_dir, radius_field_domains, radius_field_domains_by_res, renderer, resolutions, resolutions_levels, score_col, score_domain, shape_popup_js, skip_tile_build, tiles_dir_rel, use_pmtiles, zoom_bands, empty_cells)
 
     # --- "census" shape (only for cities with census data): coarsest-to-finest census geometry ---
     _census_levels_step(_apply_zoom_bands, _id_col, _level_frame, _popup_fields, _use_external_writers, _with_id, census_by_level, force_census_tiles, has_census, named_maps, opacity_field_domains, out_dir, poly_style, renderer, score_col, score_domain, shape_popup_js, skip_tile_build, tiles_dir_rel, use_pmtiles)

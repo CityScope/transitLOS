@@ -11,13 +11,14 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Collection, Dict, Optional, Tuple
 
 import geopandas as gpd
 import numpy as np
 import polars as pl
 import pyproj
 import shapely
+from pyGTFSHandler.utils.headway_units import headway_seconds
 from pyGTFSHandler.utils.timetabled_frequencies import folder_is_timetable
 
 
@@ -51,12 +52,13 @@ def _secs(col: str) -> pl.Expr:
             + p.list.get(2, null_on_oob=True).cast(pl.Int64, strict=False).fill_null(0))
 
 
-def active_trips(gtfs_dir: Path, day: date) -> pl.DataFrame:
+def active_trips(gtfs_dir: Path, day: date, without: Collection[str] = ()) -> pl.DataFrame:
     """`trip_id, runs, shape_id` of every trip running on `day` (frequency windows expanded into runs).
 
     Args:
         gtfs_dir: Unzipped GTFS folder.
         day: Service date.
+        without: Trips to leave out (:mod:`transitlos.transit.repeated_trips`).
     """
     cal = scan_csv(gtfs_dir / "calendar.txt")
     if cal is not None:   # a feed whose calendar ended before (or starts after) the analysis day: use the same weekday of its nearest week, like a stale feed is read everywhere else
@@ -98,12 +100,14 @@ def active_trips(gtfs_dir: Path, day: date) -> pl.DataFrame:
     cols = trips.collect_schema().names()
     sel = ["trip_id", "service_id"] + (["shape_id"] if "shape_id" in cols else [])
     t = trips.select(sel).filter(pl.col("service_id").is_in(list(active))).collect()
+    if without:
+        t = t.filter(~pl.col("trip_id").is_in(list(without)))
     if "shape_id" not in t.columns:
         t = t.with_columns(pl.lit(None, dtype=pl.Utf8).alias("shape_id"))
     t = t.with_columns(pl.lit(1, dtype=pl.Int64).alias("runs"))
     fr = scan_csv(gtfs_dir / "frequencies.txt")
     if fr is not None and not folder_is_timetable(gtfs_dir):
-        f = fr.collect()
+        f = fr.with_columns(headway_seconds()).filter(pl.col("headway_secs").is_not_null()).collect()
         if len(f):
             f = (f.with_columns(((_secs("end_time") - _secs("start_time")) // pl.col("headway_secs").cast(pl.Int64, strict=False))
                                 .clip(lower_bound=1).alias("fr")).group_by("trip_id").agg(pl.col("fr").sum()))
@@ -163,7 +167,7 @@ def _lines_and_weights(gtfs_dir: Path, trips: pl.DataFrame) -> Tuple[list, np.nd
     return lines, np.asarray(weights, dtype=float)
 
 
-def vehicle_km_by_area(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, to_metric: pyproj.Transformer) -> Tuple[np.ndarray, np.ndarray]:
+def vehicle_km_by_area(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, to_metric: pyproj.Transformer, without: Collection[str] = ()) -> Tuple[np.ndarray, np.ndarray]:
     """`(vehicle_km, trip_runs)` of the feed on `day` inside each area (same order as `areas_metric`, polygons in the metric CRS).
 
     Args:
@@ -171,8 +175,9 @@ def vehicle_km_by_area(gtfs_dir: Path, day: date, areas_metric: gpd.GeoSeries, t
         day: Service date.
         areas_metric: Areas in a metric CRS.
         to_metric: Transformer from EPSG:4326 to that CRS.
+        without: See :func:`active_trips`.
     """
-    return km_inside(gtfs_dir, active_trips(gtfs_dir, day), areas_metric, to_metric)
+    return km_inside(gtfs_dir, active_trips(gtfs_dir, day, without), areas_metric, to_metric)
 
 
 def km_inside(gtfs_dir: Path, trips: pl.DataFrame, areas_metric: gpd.GeoSeries, to_metric: pyproj.Transformer) -> Tuple[np.ndarray, np.ndarray]:
