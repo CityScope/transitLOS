@@ -1,4 +1,4 @@
-"""Best stop score from merged departures split in two directions (`transitlos.scoring.direction_subset`)."""
+"""Best stop score from merged departures split in two directions (`transitlos.transit.direction_subset`)."""
 from __future__ import annotations
 
 import csv
@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("pyGTFSHandler")
 from pyGTFSHandler.feed import Feed  # noqa: E402
 
-from transitlos.scoring.direction_subset import best_stop_scores_by_direction, departures_with_direction, direction_headway_minutes  # noqa: E402
+from transitlos.transit.direction_subset import best_stop_scores_by_direction, departures_with_direction, direction_headway_minutes  # noqa: E402
 
 DAY = date(2024, 11, 6)   # a Wednesday
 START, END = time(6, 0), time(10, 0)
@@ -115,7 +115,7 @@ def test_excluding_slow_trips_can_win(tmp_path):
     routes = [("FAST", 3, 1, _deps(6 * 3600, 1200, 12), 0), ("SLOW", 3, 6, _deps(6 * 3600 + 600, 1200, 12), 0)]
     out, feed = _run(tmp_path, routes)
     row = out.set_index("parent_station").loc["S1"]
-    from transitlos.scoring.direction_subset import _scores
+    from transitlos.transit.direction_subset import _scores
 
     everything = _scores(round(direction_headway_minutes(np.sort(departures_with_direction(feed, DAY, START, END, _modes(routes)).filter(pl.col("parent_station") == "S1")["departure_time"].to_numpy()), 6 * 3600, 10 * 3600), 3), 10.0, 3, "global")[3]
     assert row["stop_score"] >= everything - 1e-9 or row["min_speed_cutoff_kmh"] > 0
@@ -137,7 +137,7 @@ def test_minimum_speeds_are_tried_in_steps_of_5_kmh(tmp_path):
 
 
 def test_download_and_prepare_stops_uses_the_direction_search_by_default(tmp_path):
-    from transitlos.stops import download_and_prepare_stops
+    from transitlos.transit.stops import download_and_prepare_stops
 
     routes = [("A", 3, 2, _deps(6 * 3600, 600, 24), 0), ("B", 2, 1, _deps(6 * 3600, 900, 16), 1)]
     d = _line_feed(tmp_path, routes)
@@ -149,7 +149,7 @@ def test_download_and_prepare_stops_uses_the_direction_search_by_default(tmp_pat
     assert "stop_score" not in old.columns or len(old) >= 4          # the previous route-level table is still available
 
 
-# ---- speed method (2026-11-17: speed = distance covered 15 min before / after the station; straight line by default) ----
+# ---- speed method (distance covered 15 min before / after the station; straight line by default) ----
 def _zigzag_feed(tmp_path, lats):
     """One bus line of 6 stops, 0.01 deg of longitude apart, 3 min between stops, at the given latitudes; departures every 10 min."""
     lons = [-3.70 + 0.01 * i for i in range(len(lats))]

@@ -6,6 +6,8 @@ description that only repeats the label.
 """
 from __future__ import annotations
 
+from typing import List
+
 import re
 from typing import Optional
 
@@ -29,7 +31,10 @@ _KNOWN = {
     "self_employed_rate": "Percentage of employed residents who are self-employed.",
     "foreign_resident_rate": "Percentage of residents who are foreign nationals.",
     "institutionalized_resident_rate": "Percentage of residents living in institutions (care homes, hospitals, prisons, dormitories).",
-    "transit_share": "Percentage of commuters who travel to work by public transport.",
+    "transit_share": "Percentage of the trips by transit or motorized that are by transit.",
+    "walk_share": "Percentage of all trips that are on foot.",
+    "bike_share": "Percentage of all trips that are by bicycle.",
+    "active_share": "Percentage of all trips that are on foot or by bicycle.",
     "walk_commute_share": "Percentage of commuters who walk to work.",
     "bike_commute_share": "Percentage of commuters who cycle to work.",
     "car_commute_share": "Percentage of commuters who travel to work by car.",
@@ -59,7 +64,7 @@ _ELEC = re.compile(r"^(?:(?P<scope>national|state|municipal)_)?(?P<year>\d{4})(?
 _UNIT_WORDS = {"share": "percentage", "rate": "percentage"}
 
 
-def _words(name: str):
+def _words(name: str) -> List[str]:
     return [w.lower() for w in re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+", name.replace("_", " ")) if w]
 
 
@@ -113,8 +118,8 @@ _DERIVED = {
                                                "both scaled to the same city total. Shows where buildings suggest more people than the census counts.",
     "gba_population_underestimation_vs_census": "How many fewer residents the built-area estimate puts in the cell than the census: max(0, census - estimate), "
                                                 "both scaled to the same city total.",
-    "gba_overestimation_share": "Built-area estimate overestimation divided by the built-area estimate (percent): the part of the estimate the census does not confirm.",
-    "gba_underestimation_share": "Built-area estimate underestimation divided by the census residents (percent): the part of the census population the buildings miss.",
+    "gba_overestimation_share": "Population overestimation from built area divided by the built-area estimate (percent): the part of the estimate the census does not confirm.",
+    "gba_underestimation_share": "Population underestimation from built area divided by the census residents (percent): the part of the census population the buildings miss.",
     "population_overestimation_vs_census": "How many more residents WorldPop puts in the cell than the census: max(0, WorldPop - census), WorldPop scaled to the "
                                            "census total with one factor.",
     "population_underestimation_vs_census": "How many fewer residents WorldPop puts in the cell than the census: max(0, census - WorldPop), WorldPop scaled to the "
@@ -178,7 +183,7 @@ _SHARE_OF = {   # global-schema share columns: (what, of what)
 }
 
 
-def _global_definitions():
+def _global_definitions() -> dict:
     global _GLOBAL_DEFS
     try:
         return _GLOBAL_DEFS

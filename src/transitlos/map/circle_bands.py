@@ -9,6 +9,8 @@ than the first zoom its tiles exist at (an earlier start would draw nothing); th
 """
 from __future__ import annotations
 
+from typing import Union
+
 import json
 import math
 import re
@@ -53,26 +55,26 @@ def circle_bands(resolutions: Iterable[int], lat: float, tile_min_zoom: Optional
     return {r: (lo[r], lo[res[i + 1]] if i + 1 < len(res) else 24.0) for i, r in enumerate(res)}
 
 
-def _header_min_zoom_and_lat(path: Path):
-    from geohierarchy.maps.maplibre.pmtiles_meta import read_header
+def _header_min_zoom_and_lat(path: Path) -> tuple:
+    from fancymaps.tiles.header import read_header
 
     h = read_header(path)
     return (h["minzoom"], (h["bounds"][1] + h["bounds"][3]) / 2 if h and "bounds" in h else None) if h else (None, None)
 
 
-def apply_to_page(page) -> dict:
+def apply_to_page(page: Union[str, Path]) -> dict:
     """Sets every circle layer's zoom range and the page's `__circleZoomBands` (inclusive ints are [lo, hi_exclusive - 1]) from the
-    circle tiles next to the page.
+    hexagon tiles next to the page (circles are drawn from them).
 
     Args:
         page: Path of the built page.
 
     Returns:
-        ``{res: (min zoom, max zoom)}`` applied (empty if the page has no circle tiles).
+        ``{res: (min zoom, max zoom)}`` applied (empty if the page has no hexagon tiles).
     """
     page = Path(page); s = page.read_text(encoding="utf-8")
     tiles = {}
-    for sid, r, rel in re.findall(r'"(circles:h3_(\d+)(?:__chunk\d+)?)": \{"type": "vector", "tiles": \["pmtiles://([^"]+?\.pmtiles)/', s):
+    for sid, r, rel in re.findall(r'"(hexagons:h3_(\d+)(?:__chunk\d+)?)": \{"type": "vector", "tiles": \["pmtiles://([^"]+?\.pmtiles)/', s):
         tiles.setdefault(int(r), []).append(page.parent / rel)
     if not tiles:
         return {}
@@ -90,7 +92,7 @@ def apply_to_page(page) -> dict:
     bands = circle_bands(tiles, lat, tile_min)
     n = 0
     for r, (lo, hi) in bands.items():
-        pat = r'("id": "circles:h3_%d_circle(?:__chunk\d+)?", "type": "circle", "source": "[^"]+", "source-layer": "[^"]+", "minzoom": )[\d.]+(, "maxzoom": )[\d.]+' % r
+        pat = r'("id": "circles:h3_%d_circle(?:__chunk\d+)?", "type": "(?:circle|symbol)", "source": "[^"]+", "source-layer": "[^"]+", "minzoom": )[\d.]+(, "maxzoom": )[\d.]+' % r
         s, k = re.subn(pat, lambda m: f"{m.group(1)}{lo:g}{m.group(2)}{hi:g}", s); n += k
     m = re.search(r"__circleZoomBands = (\{[^;]*\});", s)
     if m:

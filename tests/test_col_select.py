@@ -20,7 +20,7 @@ def table(n=600, seed=0):
 
 def test_the_template_follows_the_topics_and_keeps_counts_and_shares():
     names = [c for c, _ in cs.template(False)]
-    for must in ("Population", "Workplaces", "Population + workplaces", "Pregnancies", "Disabled population", "Median age", "Population per km2", "Household size",
+    for must in ("Population", "Workplaces", "Population + workplaces", "Pregnancies", "Disabled population", "Median age", "Population per km2", "Household size (persons)",
                  "Cars per capita", "Active commute share", "Median trip time", "Median trip speed", "Median trip distance", "Secondary education", "Education: other tertiary share",
                  "Unemployment rate", "Mean income per person", "At-risk-of-poverty rate", "GDP per capita", "Gini index", "Foreign-born share", "Minority ethnoculture share",
                  "Election national: other share", "Election municipal: turnout rate", "Rent per m2", "Price per m2", "Owner households share", "Median year built",
@@ -46,3 +46,26 @@ def test_religions_are_groups_too_and_totals_are_not():
                        "religious_share": rng.uniform(.4, .6, n), "adherents_share": rng.uniform(.4, .6, n), "congregations_share": rng.uniform(0, .1, n)})
     got = cs.main_groups(df, list(df.columns))
     assert got == ["white_share", "catholic_share", "southernBaptist_share", "nondenominational_share"]   # at least 5 %, largest first; the totals and the 1-2 % groups are left out
+
+
+def test_the_street_density_and_centrality_columns_kept_are_the_most_influential_ones():
+    df = table()
+    rng = np.random.default_rng(1)
+    df["streetLength_per_km2_radius_1km"] = rng.uniform(0, 20, len(df))
+    df["nNodes_per_km2_radius_3km"] = df["level_of_service"] * 3 + rng.normal(0, 5, len(df))
+    df["streetBetweenness1km"] = rng.uniform(0, 1, len(df))
+    df["streetHarmonicCloseness3km"] = df["level_of_service"] / 10 + rng.normal(0, .3, len(df))
+    stats = cs.column_stats(df, list(df.columns))
+    assert cs.best_of(list(df.columns), cs.STREET_DENSITY, stats) == "nNodes_per_km2_radius_3km"
+    assert cs.best_of(list(df.columns), cs.STREET_CENTRALITY, stats) == "streetHarmonicCloseness3km"
+    assert cs.best_of(["population"], cs.STREET_DENSITY, stats) is None      # a map without street columns keeps none
+
+
+def test_housing_columns_are_found_under_the_name_of_their_source():
+    from transitlos.map.col_select import template_columns
+
+    c = template_columns(["acs5_householdSizeMean", "ushs_listing_price_per_m2", "acs5_rentMedianGross", "acs5_homeValueMedian", "acs5_roomsMedian"], True)[1]
+    assert (c["Household size (persons)"], c["Price per m2"], c["Rent per home"], c["Price per home"], c["Median dwelling size"]) == (
+        "acs5_householdSizeMean", "ushs_listing_price_per_m2", "acs5_rentMedianGross", "acs5_homeValueMedian", "acs5_roomsMedian")
+    c = template_columns(["ine_valor_tasado_total_eur_m2_2016", "ine_valor_tasado_total_eur_m2_2026", "home_size_m2_mean", "home_size_m2_median"], False)[1]
+    assert c["Price per m2"] == "ine_valor_tasado_total_eur_m2_2026" and c["Median dwelling size"] == "home_size_m2_median"

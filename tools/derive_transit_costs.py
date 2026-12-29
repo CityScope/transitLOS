@@ -1,4 +1,4 @@
-"""Recompute `src/transitlos/costs/data/*.json` from the public sources (see docs/COSTS_SOURCES.md); needs network and pycensus.
+"""Recompute `src/transitlos/costs/data/*.json` from the public sources (see docs/guide/costs-sources.md); needs network and pycensus.
 
     python tools/derive_transit_costs.py
 

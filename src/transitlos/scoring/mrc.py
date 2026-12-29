@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .parameters import REGIONS
+from transitlos.scoring.defaults import REGIONS
 from ._warnings import warn_if_unvalidated_region
 
 # GTFS `route_type` (standard 0-7 codes) -> mode category.
@@ -32,7 +32,7 @@ def mode_category(route_type: Optional[int]) -> str:
     """Classify a GTFS `route_type` into `"rail"`, `"tram"`, or `"bus"`.
 
     Args:
-        route_type: Standard GTFS `route_type` code (0-7), or `None`/NaN for
+        route_type: GTFS `route_type` code, basic (0-12) or extended (100-1799), or `None`/NaN for
             a route with no usable route_type -- falls back to `"bus"`.
 
     Returns:
@@ -44,9 +44,9 @@ def mode_category(route_type: Optional[int]) -> str:
         rt = int(route_type)
     except (TypeError, ValueError):
         return "bus"
-    if rt in _RAIL_ROUTE_TYPES:
+    if rt in _RAIL_ROUTE_TYPES or 100 <= rt < 200 or 400 <= rt < 500:   # extended codes: railway, urban railway (metro)
         return "rail"
-    if rt in _TRAM_ROUTE_TYPES:
+    if rt in _TRAM_ROUTE_TYPES or 900 <= rt < 1000:
         return "tram"
     return "bus"
 

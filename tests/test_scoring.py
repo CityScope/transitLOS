@@ -10,27 +10,14 @@ import math
 
 import pytest
 
-from transitlos.scoring import (
-    MR_CV,
-    MR_mode,
-    accessibility_score,
-    comfort_score,
-    frequency_score,
-    mode_category,
-    mode_score,
-    mrc_score,
-    speed_score,
-    stop_score,
-    walk_decay,
-    walk_time_for_decay,
-)
+from transitlos.scoring import MR_CV, MR_mode, accessibility_score, comfort_score, frequency_score, mode_category, mode_score, mrc_score, speed_score, stop_score, walk_decay, walk_time_for_decay
 
 
 # --- Monotonicity ---------------------------------------------------------
 
 
 def test_frequency_score_increases_as_headway_decreases():
-    # Sample above the saturation plateau (5 min) so the function is
+    # Sample above the saturation plateau (3 min) so the function is
     # strictly decreasing in headway (i.e. strictly increasing as headway
     # shrinks).
     headways = [90, 60, 40, 20, 15]
@@ -40,7 +27,7 @@ def test_frequency_score_increases_as_headway_decreases():
 
 
 def test_frequency_score_flat_at_and_below_saturation():
-    assert frequency_score(5) == pytest.approx(1.0)
+    assert frequency_score(3) == 1.0 and frequency_score(5) < 1.0
     assert frequency_score(2) == pytest.approx(1.0)
     assert frequency_score(0) == pytest.approx(1.0)
 
@@ -55,23 +42,12 @@ def test_mr_cv_decreases_as_cv_increases():
 
 
 def test_speed_score_increases_with_speed_then_slows_above_anchor():
-    # 2026-09-29 THIRD SHAPE-FIX revision: a single smooth, strictly
-    # increasing Hill-function curve V(v)=M*v^n/(v^n+K^n) (n=2), fit through
-    # the single anchor (30, 1.0) -- re-derived from real metro
-    # commercial-speed data -- with M=1.15 an explicit design-judgment
-    # asymptote (an intermediate same-day revision tried pinning a second
-    # exact point at (80, 1.15), matching German Regional-Express's speed,
-    # and it was reverted after review found that single-country benchmark
-    # didn't hold up the way the anchor's 4-system convergence did). No kink
-    # at the anchor, and no low-speed defect (the n=1 plain-Michaelis-Menten
-    # predecessor gave V(5)~=0.49-0.59 depending on fitting setup, found too
-    # generous by review; this curve gives V(5)~=0.180/V(10)~=0.489). Still
-    # strictly increasing everywhere below the anchor.
+    # V(v) = M v^n / (v^n + K^n) with n = 2, V(30) = 1 and M = 1.15: smooth and increasing.
     speeds_below = [5, 10, 15, 20, 25]
     scores_below = [speed_score(s) for s in speeds_below]
     for a, b in zip(scores_below, scores_below[1:]):
         assert b > a
-    assert speed_score(5) == pytest.approx(0.1797, abs=1e-3)
+    assert speed_score(0) == speed_score(3) == speed_score(5) == pytest.approx(0.1797, abs=1e-3)      # slower services score as 5 km/h
     assert speed_score(10) == pytest.approx(0.4894, abs=1e-3)
     assert speed_score(30) == pytest.approx(1.0)
 
@@ -96,9 +72,7 @@ def test_walk_decay_decreases_as_walk_time_increases():
 
 
 def test_walk_decay_depends_on_stop_score_and_mode():
-    # 2026-09-28 restored-coupling revision: D(t; stop_score) is a joint
-    # function again -- a higher stop_score (and a mode with a longer
-    # t0_base) should tolerate a longer walk before decaying as much.
+    # D depends on stop_score and mode: a higher score (or a mode with a longer t0_base) decays later.
     t = 20
     low_quality = walk_decay(t, 0.0, "bus")
     high_quality = walk_decay(t, 1.0, "bus")
@@ -226,9 +200,7 @@ def test_mrc_score_applies_comfort_on_top():
 
 
 def test_stop_score_default_is_nested_sqrt_mrc_v_times_h():
-    # 2026-09-29 aggregation-STRUCTURE revision: the
-    # default is now the nested form sqrt(MRC * V) * H, not a flat mean of
-    # all three sub-scores.
+    # The default is sqrt(MRC * V) * H, not a flat mean of the three.
     a, b, c = 0.4, 0.7, 0.9
     result = stop_score(a, b, c)
     expected = math.sqrt(a * b) * c
@@ -273,8 +245,7 @@ def test_stop_score_nested_catastrophic_headway_gates_harder_than_legacy_means()
 
 
 def test_stop_score_harmonic_mode_reproduces_legacy_flat_harmonic_mean():
-    # mode="harmonic" reproduces the pre-2026-09-29 default exactly, for
-    # back-compat/comparison purposes.
+    # mode="harmonic" is the flat harmonic mean of the three.
     a, b, c = 0.4, 0.7, 0.9
     result = stop_score(a, b, c, weights=(1 / 3, 1 / 3, 1 / 3), mode="harmonic")
     expected = 3.0 / (1 / a + 1 / b + 1 / c)
@@ -348,9 +319,7 @@ def test_frequency_score_same_across_regions():
 
 
 def test_walk_decay_same_across_regions():
-    # 2026-09-28: no region-specific override remains for any of the six
-    # functions -- unlike the prior model, walking
-    # speed itself no longer varies by region either.
+    # No function has a regional override, walking speed included.
     t = 10
     na = walk_decay(t, 0.5, "bus", region="north_america")
     eu = walk_decay(t, 0.5, "bus", region="europe")

@@ -15,7 +15,7 @@ def _place(root, key, base_los, share, custom=None):
             "workplaceJobs": rng.integers(0, 300, n).tolist(), "car_share": rng.random(n).tolist(), "total_area_m2": rng.integers(1, 9, n).tolist()}
     d = root / key
     (d / "results").mkdir(parents=True)
-    (d / "flex").mkdir()
+    (d / "scoring").mkdir()
     (d / "results" / "stats_data.json").write_text(json.dumps({"metro": area, "core": area}))
     (d / "results" / "modal_split.json").write_text(json.dumps({"metro": {"transit_share": share}}))
     cost = {"construction": {"real": 2e5, "price": 1e5, "income": 1e6}, "vehicle_capital": {"real": 20, "price": 10, "income": 100}}
@@ -23,7 +23,7 @@ def _place(root, key, base_los, share, custom=None):
     if custom:
         nc["scenarios"] = {"custom": {"metro": custom}}
     (d / "results" / "network_costs.json").write_text(json.dumps(nc))
-    (d / "flex" / "share_link.json").write_text(json.dumps({"score_to_share": [0.05 + 0.4 * i / 100 for i in range(101)], "share_to_score": [0.0] + [min(1.0, k / 50) for k in range(1, 101)]}))
+    (d / "scoring" / "share_link.json").write_text(json.dumps({"score_to_share": [0.05 + 0.4 * i / 100 for i in range(101)], "share_to_score": [0.0] + [min(1.0, k / 50) for k in range(1, 101)]}))
 
 
 def test_rows(tmp_path):

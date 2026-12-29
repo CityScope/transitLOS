@@ -2,15 +2,19 @@
 compared with (none / nation / state / county / place), plus the Original / With-edits scenario.
 
 Injected into a MapLibre `map.html` that already has the stats panel (`build._inject_maplibre_stats_panel_into_saved_html`).
-Data comes from `stats_chunks/` (written by the study, e.g. `usa_study/code/stats_chunks.py`):
+Data comes from `stats_chunks/` (written by the study, e.g. `usa_fixed_score/code/stats_chunks.py`):
   * `index.json`: `{"states": [{key, name, bbox, rings, counties: [{id, name}], places: [{id, name}], n}]}`;
   * `<key>.json.gz`: column-oriented cells of one state (`h3_cell`, `level_of_service`, ..., `county`, `place` = index or -1).
+    With `split` in the config that file is a sample of the state's cells and `p_<county id>.json.gz` holds every cell of a county (a place's index entry names its county in `c`).
 The nation is `window.__statsData.metro` (the coarse grid embedded in the page).
 Rules (user spec): Nation switches everything else off; State needs a state picked (clicking it again deactivates it);
 County and Place are mutually exclusive and only offered after a state is picked, choosing from that state's list (type to
 filter). Zooming out until the view covers several states resets to the nation and no comparison; zooming into a single state
 selects that state automatically.
 """
+
+from __future__ import annotations
+from typing import Optional, Sequence
 import json
 
 SCOPE_BAR_HTML = """
@@ -29,6 +33,95 @@ SCOPE_BAR_HTML = """
 </div>
 """
 
+#: The area under the map centre and its selector in the top bar, for a map with outline files (``CFG.outlines``: ``transitlos.country.outlines``).
+AREA_JS = r"""  // ---- the area under the map centre ----------------------------------------------------------------------------
+  var ZOOM = {state: 6.5, county: 8, place: 10}, OUT = {}, at = {county: {}, place: {}};   // the first zoom of every level; outline files; id -> [state, position]
+  function outline(f) {
+    if (OUT[f]) return OUT[f].then ? null : OUT[f];
+    OUT[f] = fetch(CFG.dir + '/outlines/' + f + '.json.gz').then(function(r) { if (!r.ok) throw new Error(r.status); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json(); })
+      .then(function(d) { OUT[f] = d; onView(); return d; }).catch(function(e) { console.warn('outline', f, e); setTimeout(function() { delete OUT[f]; }, 5000); });
+    return null;
+  }
+  function hit(shapes, x, y) {
+    for (var id in shapes) {
+      var b = shapes[id].b, r = shapes[id].r; if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+      for (var i = 0; i < r.length; i++) if (inRing(x, y, r[i])) return id;
+    }
+    return null;
+  }
+  var chosen = null, flying = false;   // a municipality chosen in the selector: the area on show until the map leaves it
+  function centreArea() {   // the scope of the map: country, then the region and the province the centre is in as the map zooms in, never finer by itself; null while a file loads
+    var z = map.getZoom(), c = map.getCenter(), s = blank(true), P = outline('county'); if (z < ZOOM.state) return s; if (!P) return null;
+    var id = hit(P, c.lng, c.lat), u = id && at.county[id]; if (!u) return s;
+    s.state = u[0]; if (z < ZOOM.county) return s;
+    if (chosen && z >= ZOOM.place) { var M = outline('p_' + id); if (!M) return null; var m = hit(M, c.lng, c.lat), w = m === chosen && at.place[m]; if (w) { s.state = w[0]; s.place = w[1]; return s; } }
+    if (!flying) chosen = null; s.county = u[1]; return s;
+  }
+  function follow() {
+    var s = centreArea(); if (!s) return;
+    var cls = levelOf(s) === 'nation' ? 'multi' : ['single', s.state, s.county, s.place].join(':');
+    if (cls !== lastClass) {
+      lastClass = cls; scope.primary = s; scope.manual = false; pickerOpen.primary = null;
+      setEditAllowed(editLevelOk()); ['primary', 'compare'].forEach(renderPop); rerender();
+    }
+  }
+  // the selector: the areas of the level on show, with the wider ones above
+  function options() {
+    var s = scope.primary, lv = levelOf(s), L = Object.assign({state: 'State', county: 'County', place: 'Place'}, CFG.labels), st = s.state && byKey[s.state], esc = function(t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
+    var opt = function(v, t, on) { return '<option value="' + esc(v) + '"' + (on ? ' selected' : '') + '>' + esc(t) + '</option>'; }, sorted = function(a) { return a.sort(function(x, y) { return x[1].localeCompare(y[1]); }); }, rows, finer = '', cur = null, up = opt('nation', CFG.nation_name || 'Nation', lv === 'nation');
+    if (lv === 'county' || lv === 'place') {
+      var ci = lv === 'county' ? s.county : st.places[s.place].c; if (st.counties.length > 1) up += opt('state:' + s.state, st.name);
+      if (lv === 'place') { up += opt('county:' + st.counties[ci].id, st.counties[ci].name); cur = 'place:' + st.places[s.place].id; rows = st.places.filter(function(p) { return p.c === ci; }).map(function(p) { return ['place:' + p.id, p.name]; }); }
+      else {
+        cur = 'county:' + st.counties[ci].id; rows = []; INDEX.states.forEach(function(x) { x.counties.forEach(function(c) { rows.push(['county:' + c.id, c.name]); }); });
+        finer = '<optgroup label="' + esc(L.place) + '">' + sorted(st.places.filter(function(p) { return p.c === ci; }).map(function(p) { return ['place:' + p.id, p.name]; })).map(function(r) { return opt(r[0], r[1]); }).join('') + '</optgroup>';   // its municipalities, to choose one
+      }
+    } else { cur = s.state && 'state:' + s.state; rows = INDEX.states.map(function(x) { return ['state:' + x.key, x.name]; }); }
+    return up + '<optgroup label="' + esc(L[lv === 'nation' ? 'state' : lv]) + '">' + sorted(rows).map(function(r) { return opt(r[0], r[1], r[0] === cur); }).join('') + '</optgroup>' + finer;
+  }
+  function go(value) {
+    var i = value.indexOf(':'), lv = i < 0 ? value : value.slice(0, i), id = value.slice(i + 1), P = outline('county'), box, c = null, o;
+    var fly = function() {
+      var cam = map.cameraForBounds([[box[0], box[1]], [box[2], box[3]]], {padding: 40}), min = ZOOM[lv] || 0, max = {nation: ZOOM.state, state: ZOOM.county, county: ZOOM.place, place: 15}[lv] - 0.05;
+      map.flyTo({center: c || cam.center, zoom: Math.min(max, Math.max(min ? min + 0.05 : 0, cam.zoom)), duration: 900});
+    };
+    var within = function(q) { var x = (q.b[0] + q.b[2]) / 2, y = (q.b[1] + q.b[3]) / 2; return q.r.some(function(r) { return inRing(x, y, r); }) ? [x, y] : q.c; };
+    if (lv === 'nation') { if (home) { map.flyTo(Object.assign({duration: 900}, home)); return; } box = INDEX.states.reduce(function(b, s) { return [Math.min(b[0], s.bbox[0]), Math.min(b[1], s.bbox[1]), Math.max(b[2], s.bbox[2]), Math.max(b[3], s.bbox[3])]; }, [180, 90, -180, -90]); fly(); }
+    else if (lv === 'state') {   // its middle where that is in it, else in its largest unit
+      var st = byKey[id]; box = st.bbox; c = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]; o = P && hit(P, c[0], c[1]);
+      if (P && !(o && at.county[o][0] === id)) c = within(P[st.counties.slice().sort(function(a, b) { return b.pop - a.pop; })[0].id]);
+      fly();
+    } else if (lv === 'county') { o = P && P[id]; if (o) { box = o.b; c = within(o); fly(); } }
+    else { var w = at.place[id], f = 'p_' + byKey[w[0]].counties[byKey[w[0]].places[w[1]].c].id; Promise.resolve(OUT[f] || outline(f) || OUT[f]).then(function(M) { o = M && M[id]; if (o) { box = o.b; c = within(o); fly(); } }); }
+  }
+  /* The map moves to a row of the ranking (dotcard.js); false = its place is not known here. */
+  window.__scopeGoTo = function(level, id) {
+    if (!INDEX || !CFG.outlines) return false; id = String(id);
+    if (level === 'state' ? !byKey[id] : (level === 'county' || level === 'place') && !at[level][id]) return false;
+    if (level === 'state' || level === 'county' || level === 'place') return function() { chosen = null; go(level + ':' + id); };
+    var u = Object.keys(at.county).filter(function(k) { return id.indexOf(k) === 0; })[0], f = level === 'metro' || level === 'core' ? 'boxes' : (level === 'district' || level === 'section') && u ? 'b_' + u : null; if (!f) return false;
+    return function() {
+      chosen = null; Promise.resolve(outline(f) || OUT[f]).then(function(M) { var b = M && (level === 'metro' || level === 'core' ? M[level] || {} : M)[id]; if (b) map.fitBounds([[b[0], b[1]], [b[2], b[3]]], {padding: 60, maxZoom: 16, duration: 900}); });
+    };
+  };
+  var home = null;
+  window.__fillAreaSelect = function() {
+    if (!INDEX || !CFG.outlines) return; var el = document.getElementById('topBarAreaSelect');
+    if (!el) {
+      var sc = document.getElementById('topBarScenarioSelect'); if (!sc) return;
+      el = document.createElement('select'); el.id = 'topBarAreaSelect'; el.setAttribute('aria-label', 'Area'); el.style.cssText = 'border:none;background:transparent;font:600 12px sans-serif;color:#1a1a1a;padding:2px 4px;cursor:pointer;max-width:190px;text-overflow:ellipsis;';
+      var bar = document.createElement('span'); bar.style.cssText = 'width:1px;background:#ddd;align-self:stretch;margin:0 6px;'; sc.parentNode.insertBefore(el, sc); sc.parentNode.insertBefore(bar, sc);
+      el.addEventListener('change', function() {
+        chosen = el.value.indexOf('place:') === 0 ? el.value.slice(6) : null; flying = !!chosen;
+        if (flying) map.once('movestart', function() { map.once('moveend', function() { flying = false; onView(); }); });
+        go(el.value);
+      });
+      if (map.getZoom() < ZOOM.state) home = {center: map.getCenter(), zoom: map.getZoom()};
+    }
+    var h = options(); if (el.getAttribute('data-html') !== h) { el.innerHTML = h; el.setAttribute('data-html', h); el.value = (el.querySelector('option[selected]') || {value: 'nation'}).value; }   // through the property: the drawn dropdown shows its text
+  };
+"""
+
 SCOPE_JS = r"""
 (function() {
   var CFG = __CFG__;
@@ -42,7 +135,7 @@ SCOPE_JS = r"""
     manual: false,
   };
   var pickerOpen = {primary: null, compare: null};
-  window.__scopeActive = true;
+  window.__scopeActive = true; window.__scopeFollows = !!CFG.outlines;   // the scope is always the area on show
 
   function blank(on) { return {on: on, state: null, county: null, place: null, metro: null}; }
   function levelOf(s) {
@@ -63,6 +156,7 @@ SCOPE_JS = r"""
     return st.places[s.place].name + ', ' + st.name;
   }
   window.__scopeLabel = function(area) { return labelOf(area === 'core' ? scope.compare : scope.primary); };
+  window.__scopeSameState = function() { return scope.primary.state === scope.compare.state; };
   window.__scopeCompareOn = function() { return scope.compare.on; };
   // Nation level has no edit mode: edits never change nation-scope data (and the editor itself is hidden, see setEditAllowed).
   window.__scopeNoEdits = function(area) { return levelOf(area === 'core' ? scope.compare : scope.primary) === 'nation'; };
@@ -91,7 +185,7 @@ SCOPE_JS = r"""
   function touch(key) { var i = lru.indexOf(key); if (i >= 0) lru.splice(i, 1); lru.push(key); }
   function evict() {
     var inUse = {};
-    [scope.primary, scope.compare].forEach(function(s) { if (s.on && s.state) inUse[s.state] = true; if (s.on && s.metro) inUse[s.metro] = true; });
+    [scope.primary, scope.compare].forEach(function(s) { var f = fileOf(s); if (f) inUse[f] = true; });
     while (lru.length > MAX_STATES) {
       var drop = lru.find(function(k) { return !inUse[k]; });
       if (!drop) break;
@@ -107,24 +201,39 @@ SCOPE_JS = r"""
     for (var i = 0; i < col.length; i++) if (col[i] === idx) sel.push(i);
     var out = {};
     Object.keys(d).forEach(function(c) {
-      if (c === 'county' || c === 'place') return;
+      if (c === 'county' || c === 'place' || !Array.isArray(d[c])) return;
       var a = d[c], b = new Array(sel.length);
       for (var j = 0; j < sel.length; j++) b[j] = a[sel[j]];
       out[c] = b;
     });
+    if (d.equity_curve) out.equity_curve = {field: d.equity_curve.field};   // the part's own curves are fitted here where the country has none (stats_potential.js), its correlations by the page's scoring code from the variables of the whole
+    if (d.correlation) Object.defineProperty(out, '__variables', {value: d.correlation});
     subsetCache[ck] = out;
     return out;
   }
+  function fileOf(s) {   // the table a scope reads
+    var lv = levelOf(s), st = s.state && byKey[s.state];
+    if (lv === 'none') return null;
+    if (lv === 'nation') return 'Nation';
+    if (lv === 'metro') return s.metro;
+    if (!CFG.split || lv === 'state') return s.state;
+    if (lv === 'place' && st.places[s.place].own) return 'm_' + st.places[s.place].id;   // a large municipality has a table of its own, of finer hexagons
+    return 'p_' + st.counties[lv === 'county' ? s.county : st.places[s.place].c].id;
+  }
+  // 'country': the whole country whatever the area on show, for the potential, which has one model for it
+  function scopeOf(area) { return area === 'core' ? scope.compare : area === 'country' ? blank(true) : scope.primary; }
+  window.__scopeFile = function(area) { return fileOf(scopeOf(area)); };
   function dataFor(s) {
     var lv = levelOf(s);
     if (lv === 'none') return null;
-    if (lv === 'nation') { fetchState('Nation'); return stateData['Nation'] || window.__statsData.metro; }  // res-8 sample once loaded
+    if (lv === 'nation') { fetchState('Nation'); return stateData['Nation'] || (window.__statsData || {}).metro; }  // res-8 sample once loaded
     if (lv === 'metro') { fetchState(s.metro); if (!stateData[s.metro]) return null; touch(s.metro); return stateData[s.metro]; }
-    fetchState(s.state);
-    if (!stateData[s.state]) return null;
-    touch(s.state);
-    if (lv === 'state') return stateData[s.state];
-    return subset(s.state, lv, lv === 'county' ? s.county : s.place);
+    var file = fileOf(s);
+    fetchState(file);
+    if (!stateData[file]) return null;
+    touch(file);
+    if (lv === 'state' || (CFG.split && lv === 'county') || file.slice(0, 2) === 'm_') return stateData[file];
+    return subset(file, lv, lv === 'county' ? s.county : s.place);
   }
   window.__scopeStateKey = function() { return scope.primary.state; };
   window.__stateAt = stateAt;   // state / community whose polygon holds a lon/lat (the top bar's score samples the map centre)
@@ -147,10 +256,11 @@ SCOPE_JS = r"""
     return null;
   };
   window.__scopeMetro = function() { var m = scope.primary.on && scope.primary.metro && byMetro[scope.primary.metro]; return m || null; };   // {key, name, members, ...} of the active metropolitan area
+  window.__scopePicked = function() { return scope.manual && scope.primary.on; };   // the user chose the area: it no longer follows the map
   window.__scopeLevel = function() { return levelOf(scope.primary); };   // 'nation' | 'state' | 'county' | 'place' | 'none'
   window.__scopeData = function(area) {
     if (area === 'core') return dataFor(scope.compare);
-    return dataFor(scope.primary) || window.__statsData.metro;  // nation while a state file is still loading
+    return dataFor(scopeOf(area)) || (window.__statsData || {}).metro;  // nation while a state file is still loading
   };
 
   // ---- re-render -----------------------------------------------------------------------------------------------
@@ -159,6 +269,7 @@ SCOPE_JS = r"""
     renderButtons();
     clearTimeout(rerenderTimer);
     rerenderTimer = setTimeout(function() {
+      if (window.__refreshTopBar) window.__refreshTopBar();   // the score at the top is that of the area on show
       var panel = document.getElementById('statsPanel');
       if (panel && panel.style.display !== 'none' && window.__renderActiveTab) window.__renderActiveTab();
     }, 120);
@@ -183,8 +294,8 @@ SCOPE_JS = r"""
         'background:' + (active ? '#2b6cb0' : '#f5f6f8') + ';color:' + (active ? '#fff' : (disabled ? '#aaa' : '#333')) + ';">' + text + '</button>';
     };
     html += btn('nation', 'Nation', lv === 'nation', false);
-    var ES = CFG.nation_name === 'Spain', LBL = ES ? {state: 'Autonomous community', county: 'Province', place: 'Municipality'} : {state: 'State', county: 'County', place: 'Place'};
-    var first = ES ? 'select an autonomous community first' : 'select a state first';
+    var LBL = Object.assign({state: 'State', county: 'County', place: 'Place'}, CFG.labels);
+    var first = 'select a' + (/^[aeiou]/i.test(LBL.state) ? 'n ' : ' ') + LBL.state.toLowerCase() + ' first';
     html += btn('state', LBL.state, !!s.state && s.on, false);
     html += btn('county', LBL.county, lv === 'county', !s.state || !s.on, first);
     html += btn('place', LBL.place, lv === 'place', !s.state || !s.on, first);
@@ -232,7 +343,7 @@ SCOPE_JS = r"""
     else if (kind === 'state') { s.state = value; s.metro = null; s.county = null; s.place = null; }
     else if (kind === 'county') { s.county = parseInt(value, 10); s.place = null; }
     else { s.place = parseInt(value, 10); s.county = null; }
-    s.on = true; pickerOpen[side] = null; scope.manual = true;
+    s.on = true; pickerOpen[side] = null; if (side === 'primary') scope.manual = true;
     renderPop(side); rerender();
   }
   function onPopClick(side, e) {
@@ -242,7 +353,7 @@ SCOPE_JS = r"""
     var b = e.target.closest('button[data-act]');
     if (!b || b.disabled) return;
     var act = b.dataset.act;
-    scope.manual = true;
+    if (side === 'primary') scope.manual = true;
     if (act === 'nation') { scope[side] = blank(true); pickerOpen[side] = null; }
     else if (act === 'metro') {
       if (s.metro) { scope[side] = blank(true); pickerOpen[side] = null; } else { pickerOpen[side] = 'metro'; }
@@ -274,8 +385,9 @@ SCOPE_JS = r"""
       ' &middot; ' + f(e.vkm || 0) + ' veh-km/day &middot; ' + f((e.vkm || 0) / e.pop * 1000) + ' veh-km per 1,000 pop</div>';
   }
   function renderButtons() {
-    document.querySelector('.scopeSide[data-side="primary"] .scopeMainBtn').innerHTML = 'Level: <b>' + labelOf(scope.primary) + '</b> &#9662;';
-    document.querySelector('.scopeSide[data-side="compare"] .scopeMainBtn').innerHTML = scope.compare.on
+    if (window.__fillAreaSelect) window.__fillAreaSelect();
+    document.querySelector('.scopeSide[data-side="primary"] .scopeMainBtn').innerHTML = 'Area: <b>' + labelOf(scope.primary) + '</b> &#9662;';
+    document.querySelector('.scopeSide[data-side="compare"] .scopeMainBtn').innerHTML = scope.compare.on && labelOf(scope.compare) !== labelOf(scope.primary)
       ? 'Compare with: <b>' + labelOf(scope.compare) + '</b> &#9662;'
       : 'Compare with &#9662;';   // nothing selected until the user opts in
   }
@@ -330,6 +442,7 @@ SCOPE_JS = r"""
   function onView() {
     if (!INDEX) return;
     if (pinned) { lastClass = 'single:' + pinned; setEditAllowed(editLevelOk()); ['primary', 'compare'].forEach(renderPop); rerender(); return; }
+    if (CFG.outlines) return follow();
     var z = map.getZoom(), v = statesInView();
     if (z >= CFG.min_zoom + 1) { var c0 = map.getCenter(), cs = stateAt(c0.lng, c0.lat); if (cs) v = {dominant: cs, share: 1}; }   // zoomed in: the state under the map centre, not the one covering most of the view
     var single = z >= CFG.min_zoom && v.dominant && (v.share >= 0.5 || z >= CFG.min_zoom + 1);   // one zoom level in, the state under most of the view is chosen even if shared
@@ -348,6 +461,7 @@ SCOPE_JS = r"""
     rerender();
   }
 
+__AREA_JS__
   // ---- scenario: every tab has its own Scenario selectors; "With edits" does not exist at nation level ----
   var SCEN_IDS = ['dist', 'reg', 'anova'].reduce(function(a, p) { return a.concat([p + 'ScenarioSelect', p + 'SecondaryScenarioSelect']); }, []);
   function syncScenario() {
@@ -363,6 +477,13 @@ SCOPE_JS = r"""
     ['dist', 'reg', 'anova'].forEach(function(p) { var c = document.getElementById(p + 'CompareEnable'); if (c && c !== source) c.checked = source.checked; });
   }
 
+  var COMPARED = {distribution: 1, correlation: 1}, NO_AREA = {discretization: 1, metadata: 1};   // the tabs that draw two areas side by side, and those about no area
+  function dressTabs() {
+    var bar = document.getElementById('scopeBar'), tab = window.__statsTab || (document.querySelector('.statsTabBtn.active') || {dataset: {}}).dataset.tab, cmp = document.querySelector('.scopeSide[data-side="compare"]');
+    if (!bar) return;
+    bar.style.display = NO_AREA[tab] ? 'none' : 'block'; if (cmp) cmp.style.display = COMPARED[tab] ? '' : 'none';
+  }
+
   function init() {
     var bar = document.getElementById('scopeBar');
     if (!bar) return;
@@ -376,8 +497,10 @@ SCOPE_JS = r"""
       pop.addEventListener('click', function(e) { onPopClick(side, e); });
       pop.addEventListener('change', function(e) {
         if (!e.target || e.target.getAttribute('data-act') !== 'cmpToggle') return;
-        scope.compare = blank(e.target.checked);   // on: nation by default; off: nothing
-        pickerOpen.compare = null; scope.manual = true;
+        var m = scope.primary, st = m.state && byKey[m.state], lv = levelOf(m); scope.compare = blank(e.target.checked); pickerOpen.compare = null;   // on: the area around the one on show (the nation has none: a state is picked); off: nothing
+        if (e.target.checked && lv === 'place') { scope.compare.state = m.state; if (st.counties.length > 1) scope.compare.county = st.places[m.place].c; }
+        else if (e.target.checked && lv === 'county' && st.counties.length > 1) scope.compare.state = m.state;
+        else if (e.target.checked && lv === 'nation') pickerOpen.compare = 'state';
         renderPop('compare'); rerender();
       });
     });
@@ -390,21 +513,17 @@ SCOPE_JS = r"""
       var btn = document.querySelector('.compareWithBtn[data-target="' + p + 'ComparePopover"]');
       if (btn) { var bw = btn.closest('.compareWithWrap') || btn.parentElement; if (bw) bw.style.display = 'none'; }
     });
-    document.querySelectorAll('.statsTabBtn').forEach(function(b) {
-      b.addEventListener('click', function() {
-        var hide = (b.dataset.tab === 'discretization' || b.dataset.tab === 'metadata');
-        bar.style.display = hide ? 'none' : 'block';
-      });
-    });
+    document.querySelectorAll('.statsTabBtn').forEach(function(b) { b.addEventListener('click', function() { setTimeout(dressTabs, 0); }); });
+    var opener = document.getElementById('statsButton'); if (opener) opener.addEventListener('click', function() { setTimeout(dressTabs, 0); });   // the first tab opens without a click on it
     // Per-tab controls of the nationwide map: the Area (metro / core) and Place selectors do not apply (the scope bar picks
     // nation / state / county / place); the main Scenario, the Compare-with checkbox, Column and Scenario stay.
-    ['dist', 'reg', 'anova'].forEach(function(p) {
+    ['dist', 'pot', 'cor'].forEach(function(p) {
       var aw = document.getElementById(p + 'AreaWrap'); if (aw) aw.style.display = 'none';
       ['CompareAreaSelect', 'ComparePlaceSelect'].forEach(function(n) { var el = document.getElementById(p + n); if (el) el.parentElement.style.display = 'none'; });
     });
     var oldRow = document.getElementById('statsAreaBtnRow');
     if (oldRow) oldRow.style.display = 'none';
-    renderButtons(); syncScenario();
+    renderButtons(); syncScenario(); dressTabs();
   }
 
   // ---- popup data: the res-8 cell under a point, with percentiles among the cells of its county, its state and the nation --------
@@ -470,8 +589,8 @@ SCOPE_JS = r"""
         if (i === undefined) return null;
         var row = {};
         Object.keys(d).forEach(function(k) { if (k !== 'h3_cell' && k !== 'county' && k !== 'place' && Array.isArray(d[k])) row[k] = d[k][i]; });
-        var st = byKey[key], scopes = [], ci = d.county[i];
-        if (ci >= 0) {
+        var st = byKey[key], scopes = [], ci = d.county ? d.county[i] : -1;
+        if (ci >= 0 && !CFG.split) {
           var sub = subset(key, 'county', ci);
           scopes.push({name: st.counties[ci].name, pct: function(k, v) { return sub[k] ? window.__pctInArray(sub[k], v) : null; }});
         }
@@ -506,7 +625,7 @@ SCOPE_JS = r"""
     if (map.isStyleLoaded()) applyDevZoom(); else map.once('load', applyDevZoom);
   }
   fetch(CFG.dir + '/index.json').then(function(r) { return r.json(); }).then(function(idx) {
-    INDEX = idx; idx.states.forEach(function(s) { byKey[s.key] = s; }); (idx.metros || []).forEach(function(m) { byMetro[m.key] = m; });
+    INDEX = idx; idx.states.forEach(function(s) { byKey[s.key] = s; ['county', 'place'].forEach(function(k) { s[k === 'county' ? 'counties' : 'places'].forEach(function(u, i) { at[k][u.id] = [s.key, i]; }); }); }); (idx.metros || []).forEach(function(m) { byMetro[m.key] = m; });
     init();
     installCellProvider();
     // Deep link: /<...>/Massachusetts, /<...>/new_york or ?state=Texas opens the map on that state.
@@ -554,15 +673,16 @@ ADDRESS_JS = r"""
   form.appendChild(list);
   function hide() { list.style.display = 'none'; list.innerHTML = ''; }
   function clearMarker() { if (marker) { marker.remove(); marker = null; } }
-  function goTo(lng, lat, label) {
+  function goTo(lng, lat, label, title, least) {
     msg.textContent = ''; hide(); clearMarker();
     marker = new maplibregl.Marker({color: '#d62728'}).setLngLat([lng, lat]).setPopup(new maplibregl.Popup({offset: 24}).setText(label || '')).addTo(map);
-    map.flyTo({center: [lng, lat], zoom: zoom(), duration: 1200});
+    map.flyTo({center: [lng, lat], zoom: Math.max(zoom(), least || 0), duration: 1200});
     if (window.__openCellPopup) {   // then open the popup (all stats shown) of the res-8 hexagon the address is on
-      var fired = false, show = function() { if (fired) return; fired = true; window.__openCellPopup(lng, lat, {expanded: true, title: label ? 'Address: ' + label : null}); };
+      var fired = false, show = function() { if (fired) return; fired = true; window.__openCellPopup(lng, lat, {expanded: true, title: title || (label ? 'Address: ' + label : null)}); };
       map.once('moveend', show); setTimeout(show, 1800);
     }
   }
+  window.__goToPlace = function(lng, lat, name) { goTo(lng, lat, name, name, 14); };   // the same from elsewhere on the page (web/frontend/dotcard.js)
   function labelOf(f) {
     var p = f.properties || {}, street = [p.street, p.housenumber].filter(Boolean).join(' ');
     var parts = [p.name, street && street !== p.name ? street : null, p.city || p.district, p.state, p.country].filter(Boolean);
@@ -597,6 +717,7 @@ ADDRESS_JS = r"""
     if (q.length < 3) { hide(); return; }
     timer = setTimeout(function() { suggest(q); }, 250);
   });
+  if (map) map.on('click', function() { if (marker) { clearMarker(); input.value = ''; msg.textContent = ''; } });   // any click on the map ends the address search
   input.addEventListener('keydown', function(e) { if (e.key === 'Escape') hide(); });
   input.addEventListener('blur', function() { setTimeout(hide, 150); });
   form.addEventListener('submit', function(e) {
@@ -620,7 +741,7 @@ ADDRESS_JS = r"""
 """
 
 
-def address_js(zoom, form: str="addressSearch", inp: str="addressInput", msg: str="addressMsg", country: str="us", bbox=None) -> str:
+def address_js(zoom: float, form: str="addressSearch", inp: str="addressInput", msg: str="addressMsg", country: str="us", bbox: Optional[Sequence[float]] = None) -> str:
     """The address search script (suggestions as you type via Photon, OSM Nominatim on Go, marker cleared with the box).
 
     Args:
@@ -649,7 +770,7 @@ def replace_scope_js_in_saved_html(path: str, cfg: dict) -> None:
 
     with open(path, "r", encoding="utf-8") as f:
         html = f.read()
-    new = SCOPE_JS.replace("__CFG__", json.dumps(cfg))
+    new = SCOPE_JS.replace("__AREA_JS__", AREA_JS).replace("__CFG__", json.dumps(cfg))
     html, n = re.subn(r"\n\(function\(\) \{\n  var CFG = \{.*?\n\}\)\(\);\n", lambda m: new, html, count=1, flags=re.S)
     if n != 1:
         raise ValueError("scope script not found")
@@ -662,7 +783,8 @@ def inject_scope_into_saved_html(path: str, cfg: dict) -> str:
 
     Args:
         path: Built page.
-        cfg: Scope configuration.
+        cfg: Scope configuration: ``dir`` (the stats chunk folder next to the page), ``country`` (key, name or ISO code; needed) and optionally ``nation_name``, ``labels`` and ``codes``
+            (see :func:`transitlos.map.country_view.country_view`).
 
     Returns:
         The path.
@@ -677,21 +799,24 @@ def inject_scope_into_saved_html(path: str, cfg: dict) -> str:
         raise ValueError(f"{path}: stats panel not found (inject it first)")
     html = html.replace(marker_row, SCOPE_BAR_HTML + marker_row, 1)
     body_marker = "</body>"
-    try:   # the nation's display name (the scope bar's "Nation" label) follows the data: US page vs Spain page
-        import os as _os0
+    import os as _os0
 
-        _idx = json.load(open(_os0.path.join(_os0.path.dirname(_os0.path.abspath(path)), cfg["dir"], "index.json")))
-        cfg.setdefault("nation_name", "United States" if "Alabama" in [st["name"] for st in _idx["states"]] else "Spain")
-    except Exception:  # noqa: BLE001
-        pass
-    block = "<script>\n" + SCOPE_JS.replace("__CFG__", json.dumps(cfg)) + "\n</script>\n"
+    from .country_view import country_view
+    from .ranking_us import LABELS as US_LABELS
+
+    with open(_os0.path.join(_os0.path.dirname(_os0.path.abspath(path)), cfg["dir"], "index.json"), encoding="utf-8") as f:
+        first_level = [st["name"] for st in json.load(f)["states"]]
+    own = cfg.get("labels") or (US_LABELS if country_view(cfg["country"])["country"] == "us" else None)
+    view = country_view(cfg["country"], first_level, own, cfg.get("codes"))   # the names of the country's levels, from pyCensus
+    cfg = {**{k: v for k, v in cfg.items() if k != "codes"}, "country": view["country"], "labels": view["labels"], "nation_name": cfg.get("nation_name") or view["nation_name"]}
+    view["nation_name"] = cfg["nation_name"]
+    block = "<script>\n" + SCOPE_JS.replace("__AREA_JS__", AREA_JS).replace("__CFG__", json.dumps(cfg)) + "\n</script>\n"
     try:   # Ranking tab (state / county / place units); the table is computed once from the stats chunks next to the page
         import os as _os
         from .ranking_tab import ranking_script
 
         chunk_dir = _os.path.join(_os.path.dirname(_os.path.abspath(path)), cfg["dir"])
-        names = [st["name"] for st in json.load(open(_os.path.join(chunk_dir, "index.json")))["states"]]
-        block += ranking_script(chunk_dir, cfg["dir"], "us" if "Alabama" in names else "spain")
+        block += ranking_script(chunk_dir, cfg["dir"], view)
     except Exception as exc:  # noqa: BLE001
         print(f"[scope_panel] ranking tab skipped: {exc!r}")
     try:   # the res-9 popup files, from the per-state sources the stats-chunk step wrote (transitlos.map.popup_cells)

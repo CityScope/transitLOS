@@ -90,3 +90,12 @@ def test_coverage_counts_the_people_with_a_value_at_medium_resolution_or_better(
     assert r["poverty"]["cover"] == pytest.approx(w[np.isfinite(poor)].sum() / total, abs=1e-3)
     assert r["poverty"]["cover_ok"] == pytest.approx(w[np.isfinite(poor) & (res >= 2)].sum() / total, abs=1e-3)
     assert r["noise"]["cover"] == r["noise"]["cover_ok"] == 1.0   # no resolution label: every value counts
+
+
+def test_variables_read_on_most_but_not_all_cells_are_still_combined_on_the_cells_they_share():
+    los, d, w, v, g = city()
+    rng = np.random.default_rng(3)
+    res = np.full(len(los), 3.0)
+    res[rng.random(len(los)) < 0.15] = 1.0      # 15 % of the cells took their value from a coarse polygon
+    out = correlation.correlation(los, d, w, v, g, resolution={"poverty": res, "noise": res}, min_resolution=2)
+    assert out["r2_top"] > out["r2_density"]      # combined on the 85 % of cells where all were read, with density alone judged on the same cells

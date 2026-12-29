@@ -8,13 +8,13 @@ lives in.
 
 from __future__ import annotations
 
-from .equity import equity_statistics
-from .h3_resample import level_of_service_to_h3
-from .level_of_service import compute_level_of_service
-from .network import prepare_street_network
-from .population import cross_with_population
-from .stop_scores import compute_stop_scores
-from .stops import download_and_prepare_stops
+from transitlos.stats.equity import equity_statistics
+from transitlos.access.h3_resample import level_of_service_to_h3
+from transitlos.access.level_of_service import compute_level_of_service
+from transitlos.access.street_network import prepare_street_network
+from transitlos.access.population import cross_with_population
+from transitlos.scoring.stop_scores import compute_stop_scores
+from transitlos.transit.stops import download_and_prepare_stops
 
 __all__ = [
     "download_and_prepare_stops",

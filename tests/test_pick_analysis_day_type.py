@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from transitlos import stops
+from transitlos.transit import stops
 
 
 class _FakeFeed:

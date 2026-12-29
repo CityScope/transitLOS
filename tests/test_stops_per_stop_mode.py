@@ -22,7 +22,7 @@ from datetime import datetime
 import polars as pl
 import pytest
 
-from transitlos import stops as stops_mod
+from transitlos.transit import stops as stops_mod
 
 
 class _FakeFeed:

@@ -4,11 +4,14 @@ version = "1.0.0"
 description = "Transit Level of Service (transitLOS): ties street-network accessibility, transit stops, and population/census data together into a single transit level-of-service accessibility score."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "EUPL-1.2"
 authors = [
     { name = "Miguel Ureña Pliego" }
 ]
 dependencies = [
     "geohierarchy @ git+https://github.com/CityScope/geohierarchy.git",
+    "pygeofeatures[osm] @ git+https://github.com/CityScope/pyGeoFeatures.git",
+    "fancymaps @ git+https://github.com/CityScope/fancymaps.git",
     "pycensus @ git+https://github.com/CityScope/pyCensus.git",
     "pygtfshandler @ git+https://github.com/CityScope/pyGTFSHandler.git",
     "urbanaccessanalyzer @ git+https://github.com/CityScope/UrbanAccessAnalyzer.git",
@@ -44,10 +47,10 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-transitlos = ["i18n/*.json", "i18n/*.md", "flex/frontend/*"]
+transitlos = ["access/*.c", "i18n/*.csv", "i18n/*.json", "i18n/*.md", "web/frontend/*", "map/route_editor/*.js", "map/route_editor/*.html", "map/templates/*"]
 
 [project.optional-dependencies]
-# transitlos.stats and transitlos.scoring.share_models (also install pycensus[stats]); lightgbm / shap only for the statistical-model benchmark.
+# transitlos.stats and transitlos.stats.share_models (also install pycensus[stats]); lightgbm / shap only for the statistical-model benchmark.
 stats = ["scikit-learn>=1.4", "duckdb>=1.0"]
 stats-boosting = ["transitlos[stats]", "lightgbm>=4.0", "shap>=0.45"]
 # GPU is OPTIONAL: nothing here is installed by default and every code path falls back to the CPU when CuPy / a CUDA device is missing (TRANSITLOS_DEVICE=cpu forces it).

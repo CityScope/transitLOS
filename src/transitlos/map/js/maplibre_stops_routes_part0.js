@@ -5,7 +5,7 @@
       if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
     }
     onChg('ovStopsCheckbox', function(e) {
-      ['__stops_mode_icon', '__stops_score_label', '__stops_cluster', '__stops_cluster_count'].forEach(function(id) { setVis(id, e.target.checked); });
+      ['__stops_mode_icon', '__stops_score_label', '__stops_cluster', '__stops_cluster_count', '__stops_cluster_score'].forEach(function(id) { setVis(id, e.target.checked); });
       if (!e.target.checked) window.__stopRouteBadgesOn = false;
       if (window.__updateStopRouteBadges) window.__updateStopRouteBadges();
     });
@@ -75,7 +75,7 @@
     window.__reapplyStopsOverlayUI = function() {
       var stopsBox = document.getElementById('ovStopsCheckbox');
       var stopsOn = !stopsBox || stopsBox.checked;
-      ['__stops_mode_icon', '__stops_score_label', '__stops_cluster', '__stops_cluster_count'].forEach(function(id) { setVis(id, stopsOn); });
+      ['__stops_mode_icon', '__stops_score_label', '__stops_cluster', '__stops_cluster_count', '__stops_cluster_score'].forEach(function(id) { setVis(id, stopsOn); });
       var namesBox = document.getElementById('ovStopNamesCheckbox');
       setVis('__stops_label', !!(namesBox && namesBox.checked));
       __applyStopModeFilter();

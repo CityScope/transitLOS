@@ -9,7 +9,9 @@
   // `window.__routeStyles` (`_routes_json_data`) -- see `_route_styles_dict`.
   window.__routeStyles = routesFC.styles || {};
   whenReady(function() {
-    map.addSource('__routes_overlay', {type: 'geojson', data: routesFC});
+    // a nation-wide map draws its lines from vector tiles (route_tiles.py): only those of the view are read
+    var RT = routesFC.tiles || null, inTiles = RT ? {'source-layer': RT.layer} : {};
+    map.addSource('__routes_overlay', RT ? {type: 'vector', tiles: [RT.url], minzoom: RT.minzoom, maxzoom: RT.maxzoom, bounds: RT.bounds} : {type: 'geojson', data: routesFC});
     // Issue 2 (verbatim user report): route lines read as visually
     // indistinguishable from street lines. Fixed with the standard "cased
     // line" cartographic technique -- a slightly WIDER plain-black line
@@ -28,6 +30,7 @@
     ['bus', 'tram', 'rail'].forEach(function(m) {
       var baseWidth = routeWeights[m] || 2;
       map.addLayer({
+        ...inTiles,
         id: '__routes_casing_' + m,
         type: 'line',
         source: '__routes_overlay',
@@ -41,6 +44,7 @@
         },
       });
       map.addLayer({
+        ...inTiles,
         id: '__routes_line_' + m,
         type: 'line',
         source: '__routes_overlay',
@@ -55,7 +59,7 @@
       });
     });
     // Round-14: "route short names" always render on route lines (no
-    // checkbox any more -- user asked for these to appear unconditionally).
+    // checkbox: these always show).
     // Item 5 (round 14, verbatim user request): only at high zoom -- a
     // route's on-line label at low zoom just spams a whole zoomed-out city
     // with text. A route can ask for a finer (higher) threshold via its
@@ -85,12 +89,14 @@
     // the base `minzoom` here is matched to that same value (was 11, itself
     // a prior lowering from 16) rather than an independently-chosen number.
     map.addLayer({
+      ...inTiles,
       id: '__routes_label',
       type: 'symbol',
       source: '__routes_overlay',
       minzoom: 16,   // route-name badges on the lines: 2 zoom levels deeper than before (14)
       layout: {
         'symbol-placement': 'line',
+        'text-font': ['Noto Sans Regular'],
         'text-field': ['get', 'route_label'],
         'text-size': 11,
         'symbol-spacing': [

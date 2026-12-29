@@ -10,7 +10,7 @@ venv/
 # Python egg files
 *.egg-info
 dist/
-build/
+/build/
 .pytest_cache/
 
 # Secrets
@@ -98,8 +98,8 @@ api_keys.json
 # Test fixtures are code assets: keep them trackable even though they match the types above.
 !tests/**
 
-# compiled by transitlos.flex.core on first import
-_flexcore*.so
+# compiled by transitlos..core on first import
+_search_core*.so
 
 # compiled Python, also inside the whitelisted folders above (tests/**)
 **/__pycache__/
@@ -127,24 +127,5 @@ CLAUDE.local.md
 /documentation/
 /report/
 
-# --- auto-added: caches / build artifacts ---
-__pycache__/
-*.py[cod]
-.ipynb_checkpoints/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.cache/
-*cache/
-.venv/
-venv/
-*.egg-info/
-build/
-dist/
-.DS_Store
-Thumbs.db
-/docs/examples/outputs/orig_gtfs_files/mdb-11_amtrak/shapes.txt
-/docs/examples/outputs/orig_gtfs_files/mdb-437_massachuse/shapes.txt
-/docs/examples/outputs/orig_gtfs_files/mdb-437_massachuse/stop_times.txt
-/docs/examples/outputs/orig_gtfs_files/mdb-437_massachuse/trips.txt
-/docs/examples/outputs/orig_gtfs_files/mdb-496_peter_pan/shapes.txt
+# generated documentation site
+/site/

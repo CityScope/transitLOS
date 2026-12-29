@@ -1,4 +1,4 @@
-"""Tests for transitlos.scoring.distance_matrix (2026-08-12 UrbanAccessAnalyzer integration).
+"""Tests for transitlos.access.distance_matrix.
 
 Covers `ceil_to_grid`'s ceiling-not-rounding semantics, and
 `build_intelligent_distance_matrix`'s core invariants: bucket outputs are
@@ -6,22 +6,15 @@ truly indistinguishable at every chosen distance, every matrix value is on
 the {0, 0.1, ..., 1.0} grid, and a stop_score of exactly 1.0 reaches a
 perfect 1.0 at/near the stop.
 
-**2026-09-28**: `build_intelligent_distance_matrix` now requires a `mode`
-argument (D(t; stop_score)'s t0 is mode-scaled again) -- every call below
-passes `"bus"` unless testing mode sensitivity specifically.
+`D`'s scale depends on the mode, so every call passes `mode`.
 """
 
 import numpy as np
 import pytest
 
 from transitlos.scoring import accessibility_score
-from transitlos.scoring.parameters import REGIONS
-from transitlos.scoring.distance_matrix import (
-    OUTPUT_GRID_STEP,
-    build_intelligent_distance_matrix,
-    ceil_to_grid,
-    ceil_to_grid_array,
-)
+from transitlos.scoring.defaults import REGIONS
+from transitlos.access.distance_matrix import OUTPUT_GRID_STEP, build_intelligent_distance_matrix, ceil_to_grid, ceil_to_grid_array
 
 
 # --- ceil_to_grid ------------------------------------------------------------

@@ -12,10 +12,10 @@ Nothing to install: each notebook installs the package and downloads its data on
 
 | Notebook | |
 |---|---|
-| Equity analysis walkthrough | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/equity_analysis_walkthrough.ipynb) |
-| Fit a transit score to observed transit use | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/flex_fit_quickstart.ipynb) |
-| transitlosstats and share_models in five minutes | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/stats_quickstart.ipynb) |
-| Transit Level-of-Service walkthrough | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/transit_level_of_service_walkthrough.ipynb) |
+| Transit level of service | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/transit_level_of_service.ipynb) |
+| Transit equity | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/transit_equity.ipynb) |
+| Fit your own transit score | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/fit_your_own_score.ipynb) |
+| Statistics of a score | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CityScope/transitLOS/blob/main/examples/statistics.ipynb) |
 
 Documentation and API reference: https://cityscope.github.io/transitLOS/
 
@@ -42,7 +42,11 @@ network. It also renders the results as an interactive MapLibre map (`transitlos
 with hexagon/circle/census layers, a stats panel (distribution, regression, ANOVA,
 place-rank), and a what-if scenario editor.
 
-The scoring formulas and their default constants are in `src/transitlos/scoring/` (`parameters.py`).
+The scoring formulas and their default constants are in `src/transitlos/scoring/` (`defaults.py`); see [docs/guide/package-layout.md](docs/guide/package-layout.md) for the package layout.
+
+## Processes
+
+**** (`transitlos.scoring`) is the default process: scores are fitted per place from the transit stops, the street network and the census, and the map lets a reader change the curves.
 
 ## Install
 
@@ -57,8 +61,8 @@ Once all four are published, `transitLOS` can instead depend on their git URLs d
 
 ## Usage
 
-See `examples/transit_level_of_service_walkthrough.ipynb` for computing a transit LOS
-score for a real area, and `examples/equity_analysis_walkthrough.ipynb` for the
+See `examples/transit_level_of_service.ipynb` for computing a transit LOS
+score for a real area, and `examples/transit_equity.ipynb` for the
 equity/demographic breakdown of accessibility results.
 
 ## Tests
@@ -78,11 +82,10 @@ uv run pytest
 transitlos never writes into the current working directory. `prepare_street_network(aoi, cache_dir=...)` /
 `level_of_service(..., cache_dir=...)` persist the simplified street network only when `cache_dir` is given
 (`None` = no caching). `transitlos.cache.get_cache_dir(namespace, cache_dir=None)` resolves a cache folder:
-explicit argument, else `$TRANSITLOS_CACHE_DIR/<namespace>`, else `<tempdir>/transitlos-cache/<namespace>`.
-Census/GTFS caches are configured in pycensus (`PYCENSUS_CACHE_DIR`) and pyGTFSHandler (`PYGTFSHANDLER_CACHE_DIR`).
+explicit argument, else `<cache root>/transitlos/<namespace>`. The cache root is shared by all the packages (pycensus, pyGTFSHandler, urbanaccessanalyzer): `geohierarchy.set_cache_root(path)`, else `$PTLOS_CACHE_DIR`, else `<tempdir>/ptlos-cache`. `transitlos.cache.set_cache_dir(path)` or `$TRANSITLOS_CACHE_DIR` moves only this package (and `osm/`); a setting in the program beats the variables.
 
 ```python
-from transitlos.network import prepare_street_network
+from transitlos.access.street_network import prepare_street_network
 net = prepare_street_network(aoi, cache_dir="/data/my_project/cache/streets", pbf_path="region.osm.pbf")
 ```
 
@@ -91,17 +94,19 @@ OSM street extracts (`.osm.pbf`) use the `osm` namespace (`transitlos.cache.get_
 
 ## Statistics for studies
 
-`transitlos.stats` (built on `pycensus.stats`; `pip install ".[stats]"`): `share_skill` (R2, skill and calibration of predicted transit shares by service class, also where transit is small), `stability` (are fitted curves the same from different starts, places and data sizes), `service_features` (stop-list summaries per cell and unit). `transitlos.scoring.share_models` benchmarks the curves with held-out boosting of the transit share (`".[stats-boosting]"`). See `examples/stats_quickstart.ipynb`.
+`transitlos.stats` (built on `pycensus.stats`; `pip install ".[stats]"`): `share_skill` (R2, skill and calibration of predicted transit shares by service class, also where transit is small), `stability` (are fitted curves the same from different starts, places and data sizes), `service_features` (stop-list summaries per cell and unit). `transitlos.stats.share_models` benchmarks the curves with held-out boosting of the transit share (`".[stats-boosting]"`). See `examples/statistics.ipynb`.
 
-## Flexible scoring
+## Scoring
 
-`transitlos.flex` recomputes the scores after processing, with other parameters, curve shapes or aggregation, on the server or in the browser: see [docs/FLEX_SCORING.md](docs/FLEX_SCORING.md).
+`transitlos.scoring` recomputes the scores after processing, with other parameters, curve shapes or aggregation, on the server or in the browser: see [docs/guide/scoring.md](docs/guide/scoring.md).
 
 ## Large files
 
-A pre-commit hook (`tools/check_large_files.py`, installed with `python3 tools/check_large_files.py --install`) refuses a commit with a file over 10 MB once: run the same commit again to keep it. Files over 50 MB are never committed.
+A pre-commit hook (`tools/check_large_files.py`, installed with `python3 tools/check_large_files.py --install`) refuses a commit with a file over 10 MB once: run the same commit again to keep it. Files over 49 MB are never committed.
 
 ## Local files
 
 This repository is public. API keys (`api_keys.json`, `.env`), notes about a particular machine or its processes (hosting, uploads,
 local paths) and upload scripts are never committed: keep notes as `*.local.md` or under `local/`, which `.gitignore` excludes.
+
+Licence: [EUPL-1.2](LICENSE)

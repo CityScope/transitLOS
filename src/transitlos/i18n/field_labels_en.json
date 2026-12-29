@@ -25,10 +25,10 @@
     "losAtHomesWorkersMean": "Transit service at workers' homes",
     "losAtWorkplacesResidentsMean": "Transit service at workplaces",
     "gba_builtSurfacePopulation": "Built-area population estimate",
-    "gba_population_overestimation_vs_census": "Built-area estimate overestimation",
-    "gba_population_underestimation_vs_census": "Built-area estimate underestimation",
-    "gba_overestimation_share": "Built-area estimate overestimation share",
-    "gba_underestimation_share": "Built-area estimate underestimation share",
+    "gba_population_overestimation_vs_census": "Population overestimation from built area",
+    "gba_population_underestimation_vs_census": "Population underestimation from built area",
+    "gba_overestimation_share": "Population overestimation share from built area",
+    "gba_underestimation_share": "Population underestimation share from built area",
     "gba_buildingCount": "Buildings (GBA)",
     "gba_buildingFootprintArea": "Building footprint area (GBA, m²)",
     "gba_builtFloorArea": "Built floor area (GBA, m²)",
@@ -37,6 +37,14 @@
     "gba_buildingFootprintMax": "Largest building footprint (GBA, m²)",
     "gba_buildingFootprintMedian": "Median building footprint (GBA, m²)",
     "gba_builtFloorAreaMax": "Largest building floor area (GBA, m²)",
-    "gba_builtFloorAreaMedian": "Median building floor area (GBA, m²)"
+    "gba_builtFloorAreaMedian": "Median building floor area (GBA, m²)",
+    "streetLength_per_km2_radius_1km": "Street length within 1 km (per km²)",
+    "streetLength_per_km2_radius_3km": "Street length within 3 km (per km²)",
+    "nNodes_per_km2_radius_1km": "N nodes within 1 km (per km²)",
+    "nNodes_per_km2_radius_3km": "N nodes within 3 km (per km²)",
+    "streetLength1km": "Street length within 1 km",
+    "streetLength3km": "Street length within 3 km",
+    "nNodes1km": "N nodes within 1 km",
+    "nNodes3km": "N nodes within 3 km"
   }
 }

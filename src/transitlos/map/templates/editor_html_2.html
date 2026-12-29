@@ -1,0 +1,63 @@
+</select>
+    <label>Color</label>
+    <input type="color" id="editRouteColor" value="#8b0000">
+    <label>Headway (minutes)</label>
+    <input type="number" id="editRouteHeadway" min="1" step="1" value="10">
+    <div class="divider"></div>
+    <label>Geometry</label>
+    <div id="editorGeomButtons">
+      <button id="editBtnDraw">Draw</button>
+      <button id="editBtnFinishDraw" class="primary" style="display:none;">Finish</button>
+      <button id="editBtnDeleteLastNode" style="display:none;">Delete last node</button>
+      <button id="editBtnMove">Move node</button>
+      <button id="editBtnAddNode">Add node</button>
+      <button id="editBtnDelNode">Delete node</button>
+      <button id="editBtnExtend">Extend route</button>
+      <div style="display:flex;">
+        <button id="editBtnAddStation" style="flex:1;">Add station</button>
+        <button id="editBtnDelStation" style="flex:1;">Delete station</button>
+      </div>
+      <button id="editBtnGradeSep">Grade separation</button>
+    </div>
+    <div id="editorHint"></div>
+    <div id="editorRouteStats" style="color:#666;margin-top:4px;"></div>
+    <!-- Phase 3: per-segment grade-separation assignment. Shown only while
+         the "Grade separation" mode is active; the route itself simultaneously
+         switches to grade-separation coloring so the mode is self-documenting
+         (see `renderActiveRoute`). -->
+    <div id="editorGradeSepWrap" style="display:none;">
+      <div class="divider"></div>
+      <label>Grade separation &mdash; <span id="editorSegLabel">no segment selected</span></label>
+      <div id="editorGradeSepButtons"></div>
+      <button id="editorGradeSepApplyAll" style="display:none;width:100%;margin:3px 0 0;">Apply to all route</button>
+      <div id="editorGradeSepLegend" style="color:#666;margin:2px 0 0;"></div>
+      <label>Speed (km/h) <span style="font-weight:400;color:#888;">&mdash; this segment</span></label>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <input type="number" id="editorSegSpeed" min="1" step="1" style="flex:1;">
+        <button id="editorSegSpeedReset" style="flex:none;margin:0;">Reset</button>
+      </div>
+      <div id="editorSegSpeedNote" style="color:#666;margin-top:2px;"></div>
+    </div>
+    <div id="editorCostReadout" style="margin-top:5px;color:#222;"></div>
+    <div class="divider"></div>
+    <button id="editorDoneRoute" class="primary">Done</button>
+    <button id="editorDeleteRoute">Delete route</button>
+  </div>
+</div>
+
+<div id="editorScenarioModal">
+  <div class="box">
+    <h4 id="editorScenarioModalTitle">Choose a scenario</h4>
+    <div id="editorPickExisting" style="display:none;">
+      <label style="font-weight:600;">Continue an existing scenario</label>
+      <select id="editorScenarioSelect"></select>
+      <button id="editorContinueScenario" class="primary" style="margin-top:6px;">Continue</button>
+      <div class="divider"></div>
+    </div>
+    <label style="font-weight:600;">Create a new scenario</label>
+    <input type="text" id="editorNewScenarioName" placeholder="Scenario name">
+    <div id="editorScenarioError"></div>
+    <button id="editorCreateScenario" class="primary">Create</button>
+    <button id="editorCancelScenario">Cancel (exit edit mode)</button>
+  </div>
+</div>

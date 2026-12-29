@@ -11,7 +11,7 @@ at 1.3 m/s) and `p = 1` are the same for every mode. Defaults: `parameters.Regio
 
 from __future__ import annotations
 
-from .parameters import REGIONS
+from transitlos.scoring.defaults import REGIONS
 from ._warnings import warn_if_unvalidated_region
 
 
@@ -135,16 +135,9 @@ def walk_time_for_decay(
     t0_base_minutes: float | None = None,
     k: float | None = None,
 ) -> float:
-    """Invert `walk_decay`: the walk time at which D(t; stop_score) == target_decay.
+    """The walk time at which ``walk_decay`` equals ``target_decay`` (closed form, any ``p != 0``).
 
-    Since `p` is fixed at 1.0 by default, this remains a closed-form inverse
-    for the default shape parameter (and any other `p`, since the
-    offset-power form `(1+x)^(-p)` inverts in closed form for any `p != 0`);
-    `t0` itself already depends on `stop_score`/`mode`, which are required
-    inputs here rather than something to additionally solve for. Kept
-    alongside `walk_decay` so the two never drift out of sync. Used by
-    `distance_matrix.build_intelligent_distance_matrix` to choose distance
-    thresholds that land exactly on desired output access-score values.
+    Every other argument must be that of the ``walk_decay`` call being inverted.
 
     Args:
         target_decay: Desired `D(t; stop_score)` value, in (0, 1]. `1.0`

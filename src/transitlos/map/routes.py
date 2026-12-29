@@ -30,6 +30,8 @@ LineString.
 
 from __future__ import annotations
 
+from typing import Any
+
 import os
 from pathlib import Path
 from typing import Iterable, Optional, Sequence, Union
@@ -68,20 +70,20 @@ _MAX_BRANCHES_PER_ROUTE = 12
 #: can confirm whether it's been fixed and this entry can be dropped.
 #:
 #: - "T14B_r1", "T14B_r2" (Guadalajara, feed `mdb2366_public_tra_mi_transpo`,
-#:   route T14B "Troncal T14B - 50 'Reyes Heroles'"): `T14B_r1` has ~317
-#:   `shape_pt_sequence` values that repeat (the sequence counts 0..381 but
-#:   the shape has 699 points -- two overlapping point sets share the same
-#:   sequence numbers), and `T14B_r2` has a single-hop ~16.7 km jump between
-#:   consecutive sequence numbers 296 and 297 (from the route's southern
-#:   terminus straight to its northern one, with no actual return path
-#:   recorded). Both make `_shape_lines`' sort-by-sequence produce a
-#:   self-crossing/teleporting line no matter how it's sorted -- the raw data
-#:   has no single valid ordering. Excluded here rather than fixed in code
-#:   since this is specific to this shape's data, not a general sequencing
-#:   bug; other shapes in this and other feeds were spot-checked and don't
-#:   show this pattern. Routes affected fall back to the straight
-#:   stop-sequence line (see `_stop_sequence_lines`) if this was their only
-#:   shape.
+#: route T14B "Troncal T14B - 50 'Reyes Heroles'"): `T14B_r1` has ~317
+#: `shape_pt_sequence` values that repeat (the sequence counts 0..381 but
+#: the shape has 699 points -- two overlapping point sets share the same
+#: sequence numbers), and `T14B_r2` has a single-hop ~16.7 km jump between
+#: consecutive sequence numbers 296 and 297 (from the route's southern
+#: terminus straight to its northern one, with no actual return path
+#: recorded). Both make `_shape_lines`' sort-by-sequence produce a
+#: self-crossing/teleporting line no matter how it's sorted -- the raw data
+#: has no single valid ordering. Excluded here rather than fixed in code
+#: since this is specific to this shape's data, not a general sequencing
+#: bug; other shapes in this and other feeds were spot-checked and don't
+#: show this pattern. Routes affected fall back to the straight
+#: stop-sequence line (see `_stop_sequence_lines`) if this was their only
+#: shape.
 EXCLUDED_SHAPE_IDS: frozenset[str] = frozenset({"T14B_r1", "T14B_r2"})
 
 
@@ -102,7 +104,7 @@ def _read_csv(path: Path, usecols: Sequence[str]) -> Optional[pd.DataFrame]:
         return None
 
 
-def _hex_color(value, fallback: str) -> str:
+def _hex_color(value: Any, fallback: str) -> str:
     """Normalize a GTFS color field (`"DA291C"`, `"#DA291C"`, empty) to `#RRGGBB`."""
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return fallback

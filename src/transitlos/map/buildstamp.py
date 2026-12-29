@@ -7,6 +7,8 @@ replaces the first), so it can be applied to freshly built pages and to already 
 """
 from __future__ import annotations
 
+from typing import Any, Union
+
 import hashlib
 import os
 import re
@@ -127,7 +129,7 @@ DARK_JS = r"""(function(){
     if(ar && ar.options.length>2 && !ar.dataset.two){   // only "UN" or "Official": the stats panel keeps all four
       ar.dataset.two='1'; ar.innerHTML='<option value="metro">UN</option><option value="official">Official</option>';
       ar.value=group(window.__currentArea||'metro');
-      ar.title='UN or official analysis area: sets the stats-panel Area, the top score and the mask';
+      ar.title='UN or official level: sets the stats-panel Level, the top score and the mask';
       setInterval(function(){ var g=group(window.__currentArea||'metro'); if(ar.value!==g && document.activeElement!==ar) ar.value=g; },1000);
     }
     return true;
@@ -195,45 +197,41 @@ def build_id(html: str) -> str:
 
 
 META_JS = r"""(function(){
-  // Metadata tab, compact: one line per column (name, source); a click opens the rest (the table's other cells under their header names).
-  // Built from whatever table the page carries (static rows, or rows a city map fills in later), so every map gets the same view.
+  // Metadata tab: one table, moved sideways by its own slider: the column's name (it stays in place), its description, its source and the rest; built from whatever table the page carries
+  // (static rows, or rows a city map fills in later), so every map gets the same view.
   var CSS='#statsTab_metadata > div:not(#metaCompact){display:none !important;}'
-   +'#statsPanel #statsTab_metadata > #metaCompact{display:flex !important;flex-direction:column;flex:1 1 auto !important;min-height:0;gap:6px;}'
-   +'#metaSearch{box-sizing:border-box;width:100%;padding:4px 6px;font:12px sans-serif;}'
-   +'#statsPanel #metaList{flex:1 1 auto !important;min-height:0;overflow-y:auto;border-top:1px solid #e3e6ea;}'
-   +'.mc-row{border-bottom:1px solid #eef0f3;padding:4px 2px;cursor:pointer;font:12px sans-serif;}'
-   +'.mc-row:hover{background:#f6f8fa;}'
-   +'.mc-top{display:flex;gap:8px;align-items:baseline;}'
-   +'.mc-name{flex:1 1 auto;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
-   +'.mc-src{flex:0 1 45%;min-width:0;color:#667;font-size:11px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
-   +'.mc-det{display:none;margin:4px 0 2px;font-size:11px;color:#333;}'
-   +'.mc-row.open .mc-det{display:grid;grid-template-columns:max-content 1fr;gap:2px 8px;}'
-   +'.mc-row.open .mc-name,.mc-row.open .mc-src{white-space:normal;}'
-   +'.mc-k{color:#778;}.mc-d{grid-column:1 / -1;margin-top:3px;color:#444;line-height:1.35;}';
+   +'#statsPanel #statsTab_metadata > #metaCompact{display:flex !important;flex-direction:column;flex:1 1 auto !important;min-height:0;gap:6px;overflow:visible !important;}'
+   +'#metaSearch{box-sizing:border-box;width:100%;padding:4px 6px;font:12px sans-serif;flex:none;}'
+   +'#statsPanel #metaList{flex:1 1 auto !important;min-height:180px;max-height:min(62vh,640px);overflow:auto !important;overscroll-behavior:contain;border-top:1px solid #e3e6ea;}#statsPanel #metaSlide{flex:none;width:100%;height:22px;margin:0;accent-color:#2b6cb0;}.ptlos-mobile #statsPanel #metaSlide{display:none;}'
+   +'#statsPanel #metaList table{border-collapse:separate;border-spacing:0;width:max-content;font-size:12px;line-height:1.35;}'
+   +'#statsPanel #metaList th,#statsPanel #metaList td{text-align:left;vertical-align:top;padding:5px 10px 5px 0 !important;border-bottom:1px solid #e6e9ed;white-space:normal !important;overflow-wrap:anywhere;min-width:70px;max-width:150px;}'
+   +'#statsPanel #metaList th{position:sticky;top:0;z-index:2;background:#fff;font-weight:600;}'
+   +'#statsPanel #metaList th:first-child,#statsPanel #metaList td:first-child{position:sticky;left:0;z-index:1;background:#fff;font-weight:600;width:132px;min-width:132px;max-width:132px;box-shadow:1px 0 0 #d5dae0;}#statsPanel #metaList th:first-child{z-index:3;}'
+   +'#statsPanel #metaList .mc-d{width:270px;min-width:270px;max-width:270px;}#statsPanel #metaList td+td,#statsPanel #metaList th+th{padding-left:10px !important;}#metaList .mc-n{text-align:right !important;}';
   var st=document.createElement('style'); st.textContent=CSS; (document.head||document.documentElement).appendChild(st);
   function esc(t){ return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   var sig=null;
   function build(){
     var tab=document.getElementById('statsTab_metadata'); if(!tab) return;
-    var table=tab.querySelector('table'); if(!table) return;
+    var table=tab.querySelector('div:not(#metaCompact):not(#metaList) > table'); if(!table) return;
     var heads=[].map.call(table.querySelectorAll('thead th'),function(th){return th.textContent.trim();});
     var trs=[].slice.call(table.querySelectorAll('tbody tr'));
-    var s=trs.length+':'+(trs[0]?trs[0].textContent.length:0)+':'+(trs.length?trs[trs.length-1].textContent.length:0);
+    var s=trs.length+':'+heads.join()+':'+(trs[0]?trs[0].textContent.length:0)+':'+(trs.length?trs[trs.length-1].textContent.length:0);
     var box=document.getElementById('metaCompact');
     if(box && s===sig) return; sig=s;
-    if(!box){ box=document.createElement('div'); box.id='metaCompact'; box.innerHTML='<input id="metaSearch" type="search" placeholder="Search..." autocomplete="off"><div id="metaList"></div>'; tab.insertBefore(box,tab.firstChild);
-      document.getElementById('metaSearch').addEventListener('input',filter);
-      document.getElementById('metaList').addEventListener('click',function(e){ var r=e.target.closest('.mc-row'); if(r) r.classList.toggle('open'); }); }
-    var iSrc=heads.indexOf('Source'), iDesc=heads.indexOf('Description'), h='';
-    trs.forEach(function(tr){
-      var td=[].map.call(tr.children,function(c){return c.textContent.trim();});
-      if(td.length<2) return;
-      var det='';
-      td.forEach(function(v,i){ if(i===0||i===iSrc||i===iDesc||!v||v==='--'||v==='/'||v===' / ') return; det+='<span class="mc-k">'+esc(heads[i]||'')+'</span><span>'+esc(v)+'</span>'; });
-      if(iDesc>=0&&td[iDesc]&&td[iDesc]!=='--') det+='<div class="mc-d">'+esc(td[iDesc])+'</div>';
-      h+='<div class="mc-row" data-k="'+esc((td[0]+' '+(td[iSrc]||'')).toLowerCase())+'"><div class="mc-top"><span class="mc-name">'+esc(td[0])+'</span><span class="mc-src">'+esc(iSrc>=0?td[iSrc]:'')+'</span></div><div class="mc-det">'+det+'</div></div>';
-    });
-    document.getElementById('metaList').innerHTML=h; filter();
+    if(!box){ box=document.createElement('div'); box.id='metaCompact'; box.innerHTML='<input id="metaSearch" type="search" placeholder="Search..." autocomplete="off"><div id="metaList"></div><input id="metaSlide" type="range" min="0" max="1000" value="0" aria-label="Scroll sideways">'; tab.insertBefore(box,tab.firstChild);
+      var L=document.getElementById('metaList'), R=document.getElementById('metaSlide');   // not on phones: a finger moves the table
+      L.addEventListener('scroll',function(){ var w=L.scrollWidth-L.clientWidth; if(w>0) R.value=1000*L.scrollLeft/w; }); R.addEventListener('input',function(){ L.scrollLeft=(L.scrollWidth-L.clientWidth)*R.value/1000; });
+      document.getElementById('metaSearch').addEventListener('input',filter); }
+    var ths=[].slice.call(table.querySelectorAll('thead th')), iSrc=-1, iDesc=ths.length-1;   // the description is the last column, whatever the language
+    ths.forEach(function(th,i){ var t=th.getAttribute('data-k')||heads[i]; if(t==='Source') iSrc=i; if(t==='Description') iDesc=i; }); if(iSrc<0) iSrc=Math.min(2,ths.length-1);
+    var rows=trs.map(function(tr){return [].map.call(tr.children,function(c){var q=c.querySelector('.colInfoBtn')?c.cloneNode(true):c; if(q!==c) [].forEach.call(q.querySelectorAll('.colInfoBtn'),function(b){b.remove();}); var v=q.textContent.trim(); return v==='--'||v==='/'||v===' / '?'':v;});}).filter(function(td){return td.length>1;});
+    var order=[0,iDesc,iSrc]; heads.forEach(function(_,i){ if(order.indexOf(i)<0 && rows.some(function(td){return td[i];})) order.push(i); });
+    var iOrig=heads.indexOf('Original name'); if(iOrig<0) iOrig=1;   // names of the source, never translated
+    var cls=function(i){ return i===iOrig?' translate="no"':i===iDesc?' class="mc-d"':(ths[i]&&ths[i].style.textAlign==='right')?' class="mc-n"':''; };
+    document.getElementById('metaList').innerHTML='<table><thead><tr>'+order.map(function(i){return '<th'+(i===iOrig?'':cls(i))+'>'+esc(heads[i]||'')+'</th>';}).join('')+'</tr></thead><tbody>'
+      +rows.map(function(td){ return '<tr class="mc-row" data-k="'+esc((td[0]+' '+(td[iSrc]||'')+' '+(td[iDesc]||'')).toLowerCase())+'">'+order.map(function(i){return '<td'+cls(i)+'>'+esc(td[i]||'')+'</td>';}).join('')+'</tr>'; }).join('')+'</tbody></table>';
+    filter();
   }
   function filter(){ var q=(document.getElementById('metaSearch')||{}).value; q=(q||'').toLowerCase().trim();
     [].forEach.call(document.querySelectorAll('#metaList .mc-row'),function(r){ r.style.display=(!q||r.getAttribute('data-k').indexOf(q)>=0)?'':'none'; }); }
@@ -267,7 +265,7 @@ def stamp_html(html: str, name: str = "map.html", date: str | None = None) -> tu
 _DATA_MARK = re.compile(r'<!--data:[0-9a-f]{12}-->')
 
 
-def data_marker(html: str, page_path) -> str:
+def data_marker(html: str, page_path: Union[str, Path]) -> str:
     """Puts a hash of the page's small data files (`results/*.json|geojson|js`: stats, area outlines and masks, vehicle-km, column info ...) into the page as a comment, so the
     build id changes whenever that data changes even when the page itself does not. Data requested with `?v=<build id>` is cached for a year: without this a changed data file
     could be shadowed by an older copy cached under an unchanged id. Pages without a `results` folder are left alone.
@@ -299,7 +297,36 @@ def data_marker(html: str, page_path) -> str:
 _STATS_INLINE = re.compile(r'<script>\s*window\.__statsData = (?=\{)')
 
 
-def externalize_stats(html: str, page_path) -> str:
+def _round_json(text: str, digits: int = 5) -> str:
+    """The JSON text with every decimal number cut to ``digits`` significant digits (the unrounded floats of the big cities were 40 % of the page's data; no chart shows more)."""
+    import json
+    def cut(x: Any) -> Any:
+        if isinstance(x, float):
+            return float(f"{x:.{digits}g}")
+        if isinstance(x, list):
+            return [cut(i) for i in x]
+        if isinstance(x, dict):
+            return {k: cut(v) for k, v in x.items()}
+        return x
+    return json.dumps(cut(json.loads(text)), separators=(",", ":"))
+
+
+def _stats_tag(h: str) -> str:
+    """The tag that loads ``results/stats_data.js``. A computer loads it with the page (a plain script, as before). A phone, a tablet or a weak machine (little memory, two cores or fewer) loads it
+    the first time a statistics, download or edit control is used: tens of MB of JavaScript to parse that the map itself never needs (the stats panel reads them; the top bar and scenarios use the sample)."""
+    u = f"results/stats_data.js?v={h}"
+    return (
+        '<script>(function(){var u="' + u + '",n=navigator,weak=/Android|iPhone|iPad|iPod|Mobile/i.test(n.userAgent||"")||(n.deviceMemory&&n.deviceMemory<4)||(n.hardwareConcurrency&&n.hardwareConcurrency<=2);'
+        'if(!weak){document.write(\'<script src="\'+u+\'"><\\/script>\');return;}'
+        'var q=null;function go(cb){if(window.__statsData){cb&&cb();return;}if(q){q.push(cb);return;}q=[cb];var s=document.createElement("script");s.src=u;'
+        's.onload=function(){var a=q;q=null;a.forEach(function(f){f&&f();});};document.head.appendChild(s);}'
+        'window.__loadStats=go;'
+        'document.addEventListener("click",function(e){if(window.__statsData||!e.isTrusted||!e.target.closest)return;var b=e.target.closest("#statsButton,.statsTabBtn,#downloadButton,#editButton,#scoreEditButton");'
+        'if(!b)return;e.stopImmediatePropagation();e.preventDefault();document.body.style.cursor="progress";go(function(){document.body.style.cursor="";b.click();});},true);})();</script>'
+    )
+
+
+def externalize_stats(html: str, page_path: Union[str, Path]) -> str:
     """Moves the inline `window.__statsData = {...}` (tens of MB on the big cities) to `results/stats_data.js`, loaded by a plain script tag whose URL carries the content hash:
     the page shrinks, the browser fetches the data in parallel and keeps it (immutable) across visits. Pages without the inline block, or without a results folder, are unchanged.
 
@@ -310,26 +337,88 @@ def externalize_stats(html: str, page_path) -> str:
     Returns:
         The HTML (shorter when the data were moved).
     """
+    plain = re.search(r'<script src="results/stats_data\.js\?v=([0-9a-f]{12})"></script>', html)
+    if plain:   # an already externalised page: the loading tag (computers as before, phones on first use)
+        return html[:plain.start()] + _stats_tag(plain.group(1)) + html[plain.end():]
     m = _STATS_INLINE.search(html)
     res = Path(page_path).parent / "results"
     if not m or not res.is_dir():
         return html
     import json
     try:
-        _, n = json.JSONDecoder().raw_decode(html[m.end():])
+        data, n = json.JSONDecoder().raw_decode(html[m.end():])
     except ValueError:
         return html
     end = m.end() + n
     tail = re.match(r';\s*</script>', html[end:])
     if not tail:
         return html
-    body = "window.__statsData = " + html[m.end():end] + ";\n"
+    data = json.loads(_round_json(json.dumps(data)))
+    areas = list(data) if isinstance(data, dict) and data and all(isinstance(v, dict) for v in data.values()) else []
+    first = "metro" if "metro" in areas else (areas[0] if areas else None)
+    files = {}
+    if first and len(areas) > 1:   # one file per area: the page loads the first one, the others when an area is chosen (window.__ensureStatsArea)
+        for a in areas:
+            if a == first:
+                continue
+            ab = "window.__statsData = window.__statsData || {};\nwindow.__statsData[" + json.dumps(a) + "] = " + json.dumps(data[a], separators=(",", ":")) + ";\n"
+            files[a] = f"results/stats_{a}.js?v=" + hashlib.sha1(ab.encode("utf-8")).hexdigest()[:12]
+            (res / f"stats_{a}.js").write_text(ab, encoding="utf-8")
+        body = "window.__statsData = " + json.dumps({first: data[first]}, separators=(",", ":")) + ";\nwindow.__statsAreaFiles = " + json.dumps(files) + ";\n"
+    else:
+        body = "window.__statsData = " + json.dumps(data, separators=(",", ":")) + ";\n"
     h = hashlib.sha1(body.encode("utf-8")).hexdigest()[:12]
     (res / "stats_data.js").write_text(body, encoding="utf-8")
-    return html[:m.start()] + f'<script src="results/stats_data.js?v={h}"></script>' + html[end + tail.end():]
+    return html[:m.start()] + _stats_tag(h) + html[end + tail.end():]
 
 
-def write_stamped(path, html: str) -> str:
+def add_languages(html: str, page: Union[str, Path]) -> str:
+    """Gives a page the languages of the maps (once, in their current version): inlines ``web/frontend/i18n.js`` (language dropdown next to the 3D button; browser language, else English) and writes the dictionaries next to the page (``<page dir>/i18n/<lang>.json``, see ``translations``). A page that already loads ``js/i18n.js`` itself (the city-science pages) is left as it is."""
+    if "js/i18n.js" in html or "</body>" not in html:
+        return html
+    a = html.find('<script id="i18nBoot">')
+    b = html.index("</script>", html.index("</script>", a) + 1) + len("</script>") if a >= 0 else -1
+    from . import translations
+
+    src = Path(__file__).resolve().parents[1] / "web" / "frontend" / "i18n.js"
+    translations.write(Path(page).parent / "i18n")
+    tag = '<script id="i18nBoot">window.I18N_CFG = {dir: "i18n"};</script><script>' + src.read_text(encoding="utf-8").replace("</script>", "<\\/script>") + "</script>\n"
+    if a >= 0:   # an earlier copy: replaced where it stands (at the end of the page the next build step would write its own code into it)
+        return html[:a] + tag + html[b:].lstrip("\n")
+    i = html.rindex("</body>")
+    return html[:i] + tag + html[i:]
+
+
+def one_phone_layout(html: str) -> str:
+    """The page without the inlined phone layout when it loads ``js/mobile.js``: the first copy to run is the only one that acts, so an old inlined one would hide the current file."""
+    a = html.find('<script id="mobileBoot">')
+    if a < 0 or "js/mobile.js" not in html:
+        return html
+    return html[:a] + html[html.index("</script>", a) + len("</script>"):]
+
+
+def add_mobile(html: str) -> str:
+    """Gives a page the phone layout (once): a viewport tag when missing and ``web/frontend/mobile.js`` inlined (it acts only on small touch screens). A page that already loads ``js/mobile.js`` (the city-science pages) is left as it is."""
+    if "js/mobile.js" in html or 'id="mobileBoot"' in html or "</body>" not in html:
+        return html
+    src = Path(__file__).resolve().parents[1] / "web" / "frontend" / "mobile.js"
+    if 'name="viewport"' not in html and "<head>" in html:
+        html = html.replace("<head>", '<head><meta name="viewport" content="width=device-width, initial-scale=1">', 1)
+    tag = '<script id="mobileBoot">' + src.read_text(encoding="utf-8").replace("</script>", "<\\/script>") + "</script>\n"
+    i = html.rindex("</body>")
+    return html[:i] + tag + html[i:]
+
+
+def _upgrade(html: str, page: Union[str, Path]) -> str:
+    """Page-data upgrades of older pages (``web.page_data.upgrade``: packed stops)."""
+    from transitlos.web import page_data
+
+    from .clean_controls import clean
+
+    return clean(page_data.upgrade(html, page))
+
+
+def write_stamped(path: Union[str, Path], html: str) -> str:
     """Writes the stamped page and its `<page>.build` sidecar (the build id, fetched by the guard); returns the id.
 
     Args:
@@ -337,13 +426,13 @@ def write_stamped(path, html: str) -> str:
         html: Page HTML.
     """
     p = Path(path)
-    out, bid = stamp_html(data_marker(externalize_stats(html, p), p), p.name)
+    out, bid = stamp_html(data_marker(externalize_stats(_upgrade(add_mobile(add_languages(html, p)), p), p), p), p.name)
     p.write_text(out, encoding="utf-8")
     Path(str(p) + ".build").write_text(bid, encoding="ascii")
     return bid
 
 
-def stamp_file(path) -> str:
+def stamp_file(path: Union[str, Path]) -> str:
     """Stamps an already written page in place (idempotent); rewrites nothing when the page and its sidecar are current.
 
     Args:
@@ -354,7 +443,7 @@ def stamp_file(path) -> str:
     """
     p = Path(path); sc = Path(str(p) + ".build")
     html = p.read_text(encoding="utf-8")
-    ext = data_marker(externalize_stats(html, p), p)
+    ext = data_marker(externalize_stats(_upgrade(add_mobile(add_languages(html, p)), p), p), p)
     if ext != html:
         tmp = Path(str(p) + ".ext"); tmp.write_text(ext, encoding="utf-8"); os.replace(tmp, p); html = ext
     cur = re.search(r'<meta name="build-id" content="([0-9a-f]{12})"', html)

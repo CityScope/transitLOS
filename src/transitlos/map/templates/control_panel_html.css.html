@@ -1,0 +1,113 @@
+
+<style>
+  #mapSettingsButton { transition: transform 0.12s, box-shadow 0.12s; }
+  #mapSettingsButton:hover { transform: scale(1.08); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  #mapControls label { display:block; font-weight:600; color:#444; margin-bottom:2px; font-size:11px; }
+  #mapControls select, #mapControls input[type=range] {
+    width:100%; padding:3px 5px; border:1px solid #d5d9de; border-radius:4px;
+    background:#f9fafb; font:11.5px sans-serif; color:#222; box-sizing:border-box;
+  }
+  #mapControls select:hover { border-color:#b7bec6; }
+  #mapControls .field-row { margin-bottom:5px; }
+  #mapControls .checkbox-row label {
+    display:flex; align-items:center; gap:5px; font-weight:normal; color:#333; cursor:pointer; font-size:11.5px;
+  }
+  #mapControls .divider { margin:6px 0; border-top:1px solid #e5e8eb; }
+  /* Multiple related checkboxes on a single compact row (transit-line modes,
+     stop annotations) -- same label styling as `.checkbox-row`, just laid
+     out side by side so a 3-way or 2-way group costs one row, not three. */
+  #mapControls .checkbox-grid { display:flex; gap:6px; }
+  #mapControls .checkbox-grid label {
+    display:flex; align-items:center; gap:3px; font-weight:normal; color:#333;
+    cursor:pointer; font-size:11px; margin-bottom:0; white-space:nowrap;
+  }
+  #mapControls .checkbox-grid input { margin:0; }
+</style>
+<div id="mapSettingsButton" title="Map settings" style="position:absolute;bottom:20px;right:20px;z-index:1000;
+  background:white;width:34px;height:34px;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,0.3);
+  display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;">🗺️</div>
+<div id="mapControls" style="display:none;position:absolute;bottom:64px;right:20px;z-index:1000;background:white;
+  padding:8px 10px;border-radius:6px;box-shadow:0 1px 6px rgba(0,0,0,0.35);font:11.5px sans-serif;
+  width:230px;max-height:75vh;overflow-y:auto;box-sizing:border-box;">
+
+  <div class="field-row">
+    <label>Background map</label>
+    <select id="backgroundSelect">
+      __PY_0__
+    </select>
+  </div>
+  <div class="field-row">
+    <label>Basemap opacity <span id="basemapOpacityValue" style="font-weight:normal;color:#666;"></span></label>
+    <input type="range" id="basemapOpacitySlider" min="0" max="100" value="60">
+  </div>
+  <div class="checkbox-row">
+    <label><input type="checkbox" id="bwCheckbox"> Black &amp; white basemap</label>
+  </div>
+
+  <div class="divider"></div>
+  <div class="field-row">
+    <label>Shape</label>
+    <select id="shapeSelect">
+      <option value="hexagons">Hexagons</option>
+      <option value="circles">Circles</option>
+      <option value="census">Census</option>
+      <option value="none">None</option>
+    </select>
+  </div>
+  <div id="circleFieldRow" class="field-row" style="display:none;">
+    <label>Circle size by</label>
+    <select id="circleFieldSelect">
+      __PY_1__
+    </select>
+  </div>
+  <div class="field-row">
+    <label>Opacity <span id="shapeOpacityValue" style="font-weight:normal;color:#666;"></span></label>
+    <input type="range" id="shapeOpacitySlider" min="0" max="100" value="70">
+  </div>
+
+  <div class="divider"></div>
+  <div class="checkbox-row" style="margin-bottom:4px;">
+    <label><input type="checkbox" id="streetsCheckbox" checked> Streets</label>
+  </div>
+  <div class="checkbox-row" style="margin-bottom:4px;">
+    <label><input type="checkbox" id="developmentCheckbox"> Potential</label>
+  </div>
+  <div class="checkbox-row">
+    <label><input type="checkbox" id="stopsCheckbox" checked> Stops</label>
+  </div>
+
+  <div class="divider"></div>
+  <!-- Master toggle for the whole GTFS transit-lines overlay, independent
+       of the per-mode bus/tram/rail checkboxes below (which stay checked
+       even while this is off, so re-checking this restores exactly the
+       mode selection the user had). -->
+  <div class="checkbox-row" style="margin-bottom:4px;">
+    <label><input type="checkbox" id="showRoutesCheckbox" checked> Show routes</label>
+  </div>
+  <!-- Transit lines, all three modes on one compact row (each is
+       additionally zoom-gated: rail >= 12, tram >= 13, bus >= 14). -->
+  <div class="checkbox-grid" style="margin-bottom:4px;">
+    <label><input type="checkbox" id="busLinesCheckbox" checked> bus</label>
+    <label><input type="checkbox" id="tramLinesCheckbox" checked> tram</label>
+    <label><input type="checkbox" id="railLinesCheckbox" checked> rail</label>
+  </div>
+  <!-- Per-stop on-map text annotations, both off by default and only
+       rendered at zoom >= __PY_2__. -->
+  <div class="checkbox-grid">
+    <label><input type="checkbox" id="stopNamesCheckbox"> stop names</label>
+    <label><input type="checkbox" id="stopRoutesCheckbox"> Route labels</label>
+  </div>
+
+  <div class="divider"></div>
+  <div class="field-row">
+    <label>Opacity by</label>
+    <select id="opacitySelect" data-first="transit_share">
+      <option value="none">None (fixed)</option>
+      __PY_3__
+    </select>
+  </div>
+  <div class="field-row">
+    <label>Contrast <span id="opacityContrastValue" style="font-weight:normal;color:#666;"></span></label>
+    <input type="range" id="opacityContrastSlider" min="0" max="200" value="50">
+  </div>
+</div>

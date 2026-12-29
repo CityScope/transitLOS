@@ -44,7 +44,7 @@ which roughly halves the byte count for identical information:
 
     {"key": "1063_-1772", "deg": 0.04, "res": 11,
      "cells": [["8b2a...ffff", 42.3512, -71.0634, 118.4, 0.5213], ...]}
-            #    h3_cell,      lat,     lng,      pop,   level_of_service
+            #    h3_cell, lat, lng, pop, level_of_service
 """
 
 from __future__ import annotations

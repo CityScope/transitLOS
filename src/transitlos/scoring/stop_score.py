@@ -11,27 +11,24 @@ or comfortable. The flat weighted geometric mean of the three is kept as an opti
 
 from __future__ import annotations
 
+from typing import Sequence
+
 import math
 
-from .parameters import REGIONS
+from transitlos.scoring.defaults import REGIONS
 from ._warnings import warn_if_unvalidated_region
 
 _WEIGHT_SUM_TOLERANCE = 1e-6
 
-#: Default aggregation structure.
-#: "nested" = sqrt(MRC * V) * H (the new default). "harmonic" / "geometric" reproduce the
-#: prior flat generalized-power-mean of all three sub-scores at p=-1 / p=0 respectively,
-#: kept for comparison/back-compatibility -- see module docstring.
+#: "nested" = sqrt(MRC * V) * H; "harmonic" / "geometric" = flat power mean of the three (p = -1 / 0), for comparison.
 DEFAULT_AGGREGATION_MODE = "nested"
 
-#: Generalized (power) mean exponents backing the legacy flat-mean modes.
+#: Exponents of the flat means.
 _LEGACY_MODE_EXPONENTS = {"harmonic": -1.0, "geometric": 0.0}
 
 
-def _flat_generalized_mean(mrc_score, speed_score, frequency_score, weights, p):
-    """The pre-2026-09-29 flat weighted generalized (power) mean of all three
-    sub-scores, kept for `mode="harmonic"`/`mode="geometric"` back-compatibility.
-    """
+def _flat_generalized_mean(mrc_score: float, speed_score: float, frequency_score: float, weights: Sequence[float], p: float) -> float:
+    """The flat weighted power mean of the three sub-scores (``mode="harmonic"`` or ``"geometric"``)."""
     w_mrc, w_v, w_h = weights
 
     if abs((w_mrc + w_v + w_h) - 1.0) > _WEIGHT_SUM_TOLERANCE:
@@ -80,13 +77,9 @@ def stop_score(
             compatibility -- every region shares identical, universal
             weights.
         mode: Aggregation structure. One of:
-            - `"nested"` (default, 2026-09-29): `stop_score = sqrt(MRC * V) * H`.
-            - `"harmonic"`: the pre-2026-09-29 flat weighted harmonic mean
-              (`p=-1`) of all three sub-scores -- kept for comparison/
-              back-compatibility.
-            - `"geometric"`: the flat weighted geometric mean (`p=0`) of all
-              three sub-scores -- the form before the harmonic-mean revision,
-              also kept for comparison/back-compatibility.
+            - `"nested"` (default): `stop_score = sqrt(MRC * V) * H`.
+            - `"harmonic"`: flat weighted harmonic mean (`p=-1`) of the three.
+            - `"geometric"`: flat weighted geometric mean (`p=0`) of the three.
         p: Deprecated escape hatch for `mode in ("harmonic", "geometric")`
             only: an explicit generalized-mean exponent overriding the
             mode's default (-1.0 / 0.0 respectively), for callers that need
@@ -95,9 +88,8 @@ def stop_score(
 
     Returns:
         A float in [0, 1]: `stop_score` under the requested aggregation
-        structure, hard-capped at 1.0 (see module docstring's "2026-09-29
-        hard cap" note -- `V(speed)` itself may still exceed 1.0, but the
-        composite `stop_score` never does).
+        structure, capped at 1.0 (`V(speed)` may exceed 1.0, `stop_score`
+        never does).
 
     Raises:
         ValueError: If mrc_score/frequency_score is outside [0, 1],

@@ -2,7 +2,7 @@
 
     V(v) = M * v^n / (v^n + K^n),    K = anchor * (M - 1)^(1/n)
 
-a smooth increasing curve with `V(anchor) = 1` and `V -> M = 1 + bonus` as `v -> infinity` (no hard cap). With the defaults
+a smooth increasing curve with `V(anchor) = 1` and `V -> M = 1 + bonus` as `v -> infinity` (no hard cap). Below 5 km/h the score stays that of 5 km/h. With the defaults
 (anchor 30 km/h, bonus 0.15, n = 2): `K ~= 11.62`, `V(30) = 1`, `V(100) ~= 1.135`.
 
 The speed is the commercial (operating) speed, dwell time at stops included, not the cruising speed between stops.
@@ -10,7 +10,8 @@ The speed is the commercial (operating) speed, dwell time at stops included, not
 
 from __future__ import annotations
 
-from .parameters import REGIONS
+from transitlos.scoring.defaults import REGIONS
+from .params import V_LOW
 from ._warnings import warn_if_unvalidated_region
 
 
@@ -27,7 +28,7 @@ def speed_score(
         avg_speed_kmh: Average operating (commercial) speed in km/h --
             i.e. distance/time averaged over the whole route, INCLUDING
             dwell time at stops, not pure between-stops cruising speed. Must
-            be >= 0.
+            be >= 0; below `V_LOW` (5 km/h) it scores as that speed.
         region: Region key into `parameters.REGIONS`. Kept for backward
             compatibility -- every region now shares identical, universal
             parameters (see `parameters.py`'s module docstring).
@@ -45,8 +46,7 @@ def speed_score(
             Defaults to the region's `v_shape_n` (2.0).
 
     Returns:
-        A float, strictly increasing in avg_speed_kmh, exactly 0.0 only at
-        avg_speed_kmh == 0, asymptotically approaching (but never reaching)
+        A float, increasing in avg_speed_kmh above `V_LOW`, never 0, asymptotically approaching (but never reaching)
         `1 + ceiling_bonus` as avg_speed_kmh -> infinity.
 
     Raises:
@@ -68,6 +68,7 @@ def speed_score(
     # and dropped both times), K is solved so V(anchor)=1.0 exactly, and n
     # is a fixed shape parameter chosen to keep the curve from rising too
     # steeply at low speed.
+    avg_speed_kmh = max(avg_speed_kmh, V_LOW)
     m = 1.0 + bonus
     k = anchor * (m - 1.0) ** (1.0 / n)
     return m * avg_speed_kmh**n / (avg_speed_kmh**n + k**n)

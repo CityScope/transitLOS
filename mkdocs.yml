@@ -1,17 +1,90 @@
 site_name: transitLOS
-site_description: Transit level-of-service scores and maps
 site_url: https://cityscope.github.io/transitLOS/
+site_description: "Transit level-of-service scores, fits and maps."
 repo_url: https://github.com/CityScope/transitLOS
-docs_dir: docs
+repo_name: CityScope/transitLOS
+edit_uri: edit/main/docs/
 exclude_docs: |
   gen_api.py
+  requirements.txt
+  *.local.md
+
 theme:
   name: material
+  custom_dir: overrides
+  font:
+    text: Inter
+    code: JetBrains Mono
+  favicon: assets/favicon.svg
+  icon:
+    repo: fontawesome/brands/github
+    logo: material/train-car
+  palette:
+    scheme: default
+    primary: white
+    accent: red
   features:
+    - navigation.tabs
     - navigation.sections
+    - navigation.indexes
     - navigation.top
-    - content.code.copy
+    - navigation.footer
+    - toc.follow
     - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra:
+  accent: "#B24A2A"
+  api:
+    package: transitlos
+    src: src
+    topics:
+      Main: [api]
+      Stops and access: [transit, access]
+      Scoring and fitting: [scoring, fit, stats]
+      Scenarios and costs: [scenarios, costs]
+      Maps and web: [map, country, web, i18n]
+      Utilities: [cache]
+
 plugins:
   - search
   - gen-files:
@@ -20,39 +93,65 @@ plugins:
   - literate-nav:
       nav_file: SUMMARY.md
   - mkdocs-jupyter:
+      include: ["*.ipynb"]
       include_source: true
       ignore_h1_titles: true
   - mkdocstrings:
       handlers:
         python:
           paths: [src]
+          inventories:
+            - https://docs.python.org/3/objects.inv
           options:
             docstring_style: google
+            docstring_section_style: table
             docstring_options:
-              warn_missing_types: false   # parameters are described in words; a type annotation is not required
-            show_source: false
+              warn_missing_types: false
+              warn_unknown_params: false
             show_root_heading: false
-            members_order: source
-            filters: ["!^_"]
+            show_root_full_path: false
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            show_source: true
+            show_signature_annotations: true
+            separate_signature: true
+            signature_crossrefs: true
             merge_init_into_class: true
-            show_if_no_docstring: false
-markdown_extensions:
-  - admonition
-  - tables
-  - toc:
-      permalink: true
-  - pymdownx.superfences
-  - pymdownx.highlight
+            members_order: source
+            summary: true
+            filters: ["!^_"]
+            heading_level: 2
+
 nav:
   - Home: index.md
-  - Flexible, recomputable scoring (`transitlos.flex`): FLEX_SCORING.md
-  - Transit costs (`transitlos.costs`):
-      - Costs: COSTS.md
-      - Sources: COSTS_SOURCES.md
-  - Density classes and goals: URBAN_CLASSES.md
+  - Getting started:
+      - Installation: getting-started/installation.md
+      - Quickstart: getting-started/quickstart.md
+  - User guide:
+      - Stops and cache: guide/stops.md
+      - Recomputable scoring: guide/scoring.md
+      - Fitting to transit use: guide/fitting.md
+      - Density classes and goals: guide/urban-classes.md
+      - Transit costs: guide/costs.md
+      - Map size: guide/map-size.md
+      - Translations: guide/translations.md
+      - Package layout: guide/package-layout.md
+  - How it works:
+      - theory/index.md
+      - Level of service: theory/level_of_service.md
+      - Combining services: theory/combining.md
+      - Transit share: theory/share.md
+      - Fitting: theory/fitting.md
+      - Scenarios: theory/scenarios.md
+      - Statistics: theory/statistics.md
   - Examples:
-      - examples/flex_fit_quickstart.ipynb
-      - examples/equity_analysis_walkthrough.ipynb
-      - examples/stats_quickstart.ipynb
-      - examples/transit_level_of_service_walkthrough.ipynb
+      - "Level of service: map": examples/transit_level_of_service_map.md
+      - Transit level of service: examples/transit_level_of_service.ipynb
+      - Transit equity: examples/transit_equity.ipynb
+      - Fit your own score: examples/fit_your_own_score.ipynb
+      - Statistics of a score: examples/statistics.ipynb
   - API reference: api/
+  - References:
+      - Methods: theory/references.md
+      - Cost sources: guide/costs-sources.md
+  - Contributing: https://github.com/CityScope/transitLOS/blob/main/CONTRIBUTING.md

@@ -1,12 +1,14 @@
 """Summaries of the stop list for statistical models: per cell, then per unit (block group) weighted by the people in each cell."""
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 
 MODES = {0: "bus", 1: "tram", 2: "rail"}
 
 
-def _duckdb():
+def _duckdb() -> Any:
     try:
         import duckdb
     except ImportError as e:  # pragma: no cover

@@ -92,7 +92,7 @@ PRESENTATION_JS = r"""
     s.v = 1;
     if (m) { var c = m.getCenter(); s.cam = [+c.lng.toFixed(5), +c.lat.toFixed(5), +m.getZoom().toFixed(2), +m.getPitch().toFixed(1), +m.getBearing().toFixed(1)]; }
     s.dark = document.documentElement.classList.contains('mapdark');
-    var d3 = $('flex3dButton'); if (d3) s.d3 = d3.classList.contains('active') || d3.getAttribute('aria-pressed') === 'true';
+    var d3 = $('score3dButton'); if (d3) s.d3 = d3.classList.contains('active') || d3.getAttribute('aria-pressed') === 'true';
     s.stats = !!(sp && sp.style.display !== 'none');
     if (tb) s.tab = tb.getAttribute('data-tab');
     if (document.body.classList.contains('presentation')) s.ctlHidden = !!(sp && sp.classList.contains('ctlHidden'));   // made in the normal view: the presentation default (dropdowns hidden) applies
@@ -125,19 +125,22 @@ PRESENTATION_JS = r"""
       }
     });
     if (s.dark !== undefined && s.dark !== document.documentElement.classList.contains('mapdark') && $('mapDarkBtn')) { $('mapDarkBtn').click(); n++; }
-    if (s.d3 !== undefined && $('flex3dButton') && s.d3 !== ($('flex3dButton').classList.contains('active'))) { $('flex3dButton').click(); n++; }
+    if (s.d3 !== undefined && $('score3dButton') && s.d3 !== ($('score3dButton').classList.contains('active'))) { $('score3dButton').click(); n++; }
     var sp = $('statsPanel');
     if (s.stats && sp && sp.style.display === 'none' && $('statsButton')) { $('statsButton').click(); n++; }
     if (s.tab) { var b = sp && sp.querySelector('.statsTabBtn[data-tab="' + s.tab + '"]'); if (b && !b.classList.contains('active')) { b.click(); n++; } }
     if (sp && s.ctlHidden !== undefined) sp.classList.toggle('ctlHidden', !!s.ctlHidden);
     return n;
   }
+  function still(m) { var moved = false; m.on('movestart', function(e) { if (e.originalEvent) moved = true; }); return function() { return !moved; }; }   // whether the reader has not moved the map yet: a view of a link is put back only until then
   function restore(s) {
+    var free = null;
     window.__presentState = s;
     var passes = [1500, 3500, 7000, 12000], i = 0;
     var run = function() {
       applyState(s);
-      if (s.cam && window.__mainMap) window.__mainMap.jumpTo({center: [s.cam[0], s.cam[1]], zoom: s.cam[2], pitch: s.cam[3] || 0, bearing: s.cam[4] || 0});
+      if (s.cam && window.__mainMap && !free) free = still(window.__mainMap);
+      if (s.cam && window.__mainMap && free()) window.__mainMap.jumpTo({center: [s.cam[0], s.cam[1]], zoom: s.cam[2], pitch: s.cam[3] || 0, bearing: s.cam[4] || 0});
       if (++i < passes.length) setTimeout(run, passes[i] - passes[i - 1]); else if (present) setPresent(true);
     };
     setTimeout(run, passes[0]);
@@ -150,7 +153,7 @@ PRESENTATION_JS = r"""
   if (P.get('z') || P.get('lat') || P.get('lng')) until(function() { return window.__mainMap; }, function(m) {
     var c = m.getCenter(), o = {center: [parseFloat(P.get('lng') || c.lng), parseFloat(P.get('lat') || c.lat)]};
     if (P.get('z')) o.zoom = parseFloat(P.get('z'));
-    m.jumpTo(o); setTimeout(function() { m.jumpTo(o); }, 3500); setTimeout(function() { m.jumpTo(o); }, 7000);
+    var free = still(m), put = function() { if (free()) m.jumpTo(o); }; put(); setTimeout(put, 3500); setTimeout(put, 7000);
   });
   if (P.get('circle')) until(function() { return $('circleFieldSelect'); }, function() { setSel('circleFieldSelect', P.get('circle')); });
   if (P.get('opacity')) until(function() { return $('opacitySelect'); }, function() { setSel('opacitySelect', P.get('opacity')); });
@@ -177,12 +180,6 @@ PRESENTATION_JS = r"""
       l.addEventListener('click', function() { copy(currentLink(), l); });
       g.appendChild(l);
     }
-  }, 120);
-  until(function() { return $('statsPanel'); }, function(sp) {
-    if ($('statsCtlToggle')) return;
-    var t = document.createElement('button'); t.id = 'statsCtlToggle'; t.type = 'button'; t.textContent = '⇕'; t.title = 'Hide / show all the dropdown boxes of the statistics panel';
-    t.addEventListener('click', function() { sp.classList.toggle('ctlHidden'); ctlHiddenByUs = false; });
-    sp.appendChild(t);
   }, 120);
 
   var ps = P.get('ps');

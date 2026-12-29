@@ -31,7 +31,7 @@ def test_marks_what_was_planted():
     flags = potential.potential_flags(d2, s2, potential.fit_potential(d2, s2))
     assert (flags[:50] == "more_housing").mean() > 0.8
     assert (flags[50:100] == "more_transit").mean() > 0.8
-    assert 0.05 < np.mean(flags[100:] != None) < 0.35  # noqa: E711  (about the share beyond one standard deviation, not most of the area)
+    assert 0.0 <= np.mean(flags[100:] != None) < 0.15  # noqa: E711  (about the share beyond two standard deviations, a few percent of the area)
 
 
 def test_potentials_have_the_sign_of_the_gap():
@@ -60,3 +60,48 @@ def test_density_los_curves_never_decrease():
     fit = potential.fit_potential(dens, los)
     pts = potential.curve_points(fit)
     assert np.all(np.diff(pts["y"]) >= -1e-9) and np.all(np.diff(pts["by"]) >= -1e-9)
+
+
+def test_mostly_unbuildable_cells_are_never_more_housing():
+    d, s = city()
+    s2, d2 = s.copy(), d.copy()
+    s2[:50] = 100                      # 50 cells much better served than their density gives (more housing)
+    d2[:50] = np.minimum(d2[:50], 300)
+    fit = potential.fit_potential(d2, s2)
+    plain = potential.potential_flags(d2, s2, fit)
+    assert (plain[:50] == "more_housing").mean() > 0.8
+    ub = np.zeros(len(d2))
+    ub[:50] = 0.9                      # those cells are parks, water or forest
+    cut = potential.potential_flags(d2, s2, fit, unbuildable=ub)
+    assert (cut[:50] == "more_housing").sum() == 0
+    assert (cut[50:] == plain[50:]).all()   # buildable cells keep their flags
+    under = np.where(np.arange(len(d2)) < 50, potential.UNBUILDABLE_MIN - 0.01, 0.0)
+    assert (potential.potential_flags(d2, s2, fit, unbuildable=under) == plain).all()   # just under the limit keeps the flag
+
+
+def test_a_cell_is_judged_by_the_peers_of_its_density():
+    """The spread grows with the density: the worst of the dense cells are marked by the spread there, not by one spread for all; a few extreme cells do not move the limit."""
+    rng = np.random.default_rng(5)
+    x = rng.uniform(5, 10, 8000)
+    los = np.clip(4 * (x - 4) + rng.normal(0, 1, 8000) * np.where(x > 8, 6, 1), 0.1, 100)
+    x, los = np.r_[x, 9.5], np.r_[los, 1.0]
+    fit = potential.fit_potential(np.exp(x), los)
+    at, limit = fit["forward"]["peer_at"], fit["forward"]["peer_limit"]
+    assert len(at) == potential.PEERS and limit[-1] < 3 * limit[0] < 0
+    flags = potential.potential_flags(np.exp(x), los, fit)
+    dense = x > 9
+    assert flags[-1] == "more_transit" and 0.03 < (flags[dense] == "more_transit").mean() < 0.2
+    more = los.copy()
+    more[:40] = 100.0
+    assert np.abs(np.array(potential.fit_potential(np.exp(x), more)["forward"]["peer_limit"]) - limit).max() < 1.5
+
+
+def test_more_transit_needs_people_in_the_cell_itself():
+    d, s = city()
+    s[:20] = 1.0
+    d[:20] = 20000
+    fit = potential.fit_potential(d, s)
+    assert (potential.potential_flags(d, s, fit)[:20] == "more_transit").all()
+    own = d.copy()
+    own[:20] = 50.0                    # nearly empty hexagons beside a dense quarter
+    assert not (potential.potential_flags(d, s, fit, own_density=own)[:20] == "more_transit").any()

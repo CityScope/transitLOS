@@ -25,9 +25,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from transitlos import level_of_service, network, population, stops
-from transitlos.equity import equity_statistics
-from transitlos.stop_scores import compute_stop_scores
+from transitlos.access import level_of_service, street_network, population
+from transitlos.transit import stops
+from transitlos.stats.equity import equity_statistics
+from transitlos.scoring.stop_scores import compute_stop_scores
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +73,7 @@ def test_compute_stop_scores_adds_expected_columns():
 def test_compute_stop_scores_respects_custom_weights():
     # Custom weights only apply to the legacy flat "harmonic"/"geometric"
     # stop_score_mode -- the default "nested" mode has no weight parameter
-    # by construction (2026-09-29 structure revision).
+    # by construction (nested structure).
     df = pd.DataFrame(
         {"headway_minutes": [5.0], "headway_cv": [0.1], "avg_speed_kmh": [20.0]}
     )
@@ -154,7 +155,7 @@ def test_stops_download_and_prepare_stops_signature():
 
 
 def test_stops_download_and_prepare_stops_headway_default_combines_routes():
-    # Regression guard (2026-08-12): `how="best"` groups headway per
+    # Regression guard: `how="best"` groups headway per
     # (stop, route, direction) and keeps only the single most-frequent one,
     # which can never reflect the combined frequency riders experience at a
     # stop served by multiple routes/branches -- confirmed against the real
@@ -174,7 +175,7 @@ def test_stops_download_and_prepare_stops_headway_default_combines_routes():
 
 
 def test_network_prepare_street_network_signature():
-    sig = inspect.signature(network.prepare_street_network)
+    sig = inspect.signature(street_network.prepare_street_network)
     params = sig.parameters
     assert list(params)[0] == "aoi"
     assert "cache_dir" in params

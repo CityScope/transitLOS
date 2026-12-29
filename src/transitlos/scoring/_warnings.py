@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import warnings
 
-from .parameters import UNVALIDATED_REGIONS
+from transitlos.scoring.defaults import UNVALIDATED_REGIONS
 
 
 def warn_if_unvalidated_region(region: str) -> None:

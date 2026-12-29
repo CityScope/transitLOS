@@ -1,7 +1,7 @@
 """The Ranking tab of the city science maps: one row per place and area, in the same table the US and Spain maps use (`ranking_tab`).
 
 `build_place_ranking(out_dir, places, root)` reads, for every place, `<place>/results/stats_data.json` (the cells of its analysis areas), `modal_split.json` (the published transit
-share), `network_costs.json` (offer and costs of the network, and of the user's own scenario when one was saved with edits) and `<place>/flex/share_link.json` (the four factors
+share), `network_costs.json` (offer and costs of the network, and of the user's own scenario when one was saved with edits) and `<place>/scoring/share_link.json` (the four factors
 that turn the level of service into a transit share), and writes `ranking.json` and `ranking_cols/` in `out_dir`:
 
 - the levels are the areas of a place (``metro`` UN metro area, ``core`` UN core, ``official`` region, ``municipality``): each place appears once in each;
@@ -12,6 +12,8 @@ that turn the level of service into a transit share), and writes `ranking.json` 
 - `ranking_cols/`: the census columns the places share (counts summed over the area, shares and densities as population-weighted means), to rank by.
 """
 from __future__ import annotations
+
+from typing import Any
 
 import gzip
 import json
@@ -24,10 +26,10 @@ import numpy as np
 from .ranking_tab import RANK_COLS, _attach_class_histograms, _sig, _wstats
 
 AREAS = ("metro", "core", "official", "municipality")
-LABELS = {"metro": "UN metro area", "core": "UN core", "official": "Region", "municipality": "Municipality"}
+LABELS = {"metro": "UN metro area", "core": "UN urban core", "official": "Region", "municipality": "Municipality"}
 
 
-def _read(path: str):
+def _read(path: str) -> Any:
     return json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else None
 
 
@@ -75,6 +77,17 @@ def _row(place: dict, area: str, d: dict, ms: Optional[dict], nc: Optional[dict]
     return row
 
 
+def _finite(x: Any) -> Any:
+    """The value with every NaN / infinity replaced by None (a bare NaN in the file is not JSON: the browser's parser fails and the tab stays empty)."""
+    if isinstance(x, float):
+        return x if np.isfinite(x) else None
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    return x
+
+
 def build_place_ranking(out_dir: str, places: Sequence[dict], root: str, weight_cols: Sequence[str] = (), columns: Sequence[str] = ()) -> str:
     """Writes `ranking.json` and `ranking_cols/` for the places (``[{"key", "label"}]``, folders under ``root``).
 
@@ -98,7 +111,7 @@ def build_place_ranking(out_dir: str, places: Sequence[dict], root: str, weight_
         stats = _read(os.path.join(base, "results", "stats_data.json"))
         if not stats:
             continue
-        ms, nc, link = _read(os.path.join(base, "results", "modal_split.json")), _read(os.path.join(base, "results", "network_costs.json")), _read(os.path.join(base, "flex", "share_link.json"))
+        ms, nc, link = _read(os.path.join(base, "results", "modal_split.json")), _read(os.path.join(base, "results", "network_costs.json")), _read(os.path.join(base, "scoring", "share_link.json"))
         for a in AREAS:
             d = stats.get(a)
             if not d or "level_of_service" not in d or "population" not in d:
@@ -111,6 +124,9 @@ def build_place_ranking(out_dir: str, places: Sequence[dict], root: str, weight_
             have_w = set(w) if have_w is None else have_w & set(w)
             pop = np.nan_to_num(np.asarray(d["population"], dtype=float), nan=0.0)
             for c in columns:
+                if c == "network_value_musd":   # the value of the network (infrastructure and vehicles, million USD): a count, so "per 1k population" gives the value per 1,000 residents
+                    cols_acc[a].setdefault(c, []).append((float(r["cap"]), 1.0) if r.get("cap") else None)
+                    continue
                 x = d.get(c)
                 if x is None:
                     cols_acc[a].setdefault(c, []).append(None)
@@ -126,7 +142,7 @@ def build_place_ranking(out_dir: str, places: Sequence[dict], root: str, weight_
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "ranking.json")
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"levels": {a: r for a, r in levels.items() if r}, "weights": weights, "money": None}, f, separators=(",", ":"))
+        json.dump(_finite({"levels": {a: r for a, r in levels.items() if r}, "weights": weights, "money": None}), f, separators=(",", ":"), allow_nan=False)
     cdir = os.path.join(out_dir, RANK_COLS)
     cols = [c for c in columns if any(cols_acc[a].get(c) and any(t is not None for t in cols_acc[a][c]) for a in AREAS)]
     rel = [bool(is_relative_field(c)) for c in cols]

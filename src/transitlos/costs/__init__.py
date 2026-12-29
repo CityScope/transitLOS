@@ -1,5 +1,5 @@
 """Transit costs by mode (bus, BRT, tram, metro, rail), alignment (underground, overground, bridge, in traffic) and country: building, stations, vehicles,
-infrastructure maintenance, operation. Sources and the status of every number: ``docs/COSTS_SOURCES.md``.
+infrastructure maintenance, operation. Sources and the status of every number: ``docs/guide/costs-sources.md``.
 
     from transitlos.costs import construction_cost, annual_cost
     construction_cost("metro", "underground", 10, stations=9, country="ES")

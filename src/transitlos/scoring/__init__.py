@@ -14,11 +14,13 @@ Re-exports:
 Not re-exported (heavier dependencies; import explicitly): `share_models` (statistical-model benchmark of the curves: held-out boosting of the transit share, block ablation).
 """
 
+from __future__ import annotations
+from typing import Any
+
 from .accessibility_score import accessibility_score
-from .distance_matrix import build_intelligent_distance_matrix, ceil_to_grid, ceil_to_grid_array
 from .frequency import frequency_score
 from .mrc import MR_CV, MR_mode, comfort_score, mode_category, mode_score, mrc_score
-from .parameters import REGIONS, RegionParameters, UNVALIDATED_REGIONS
+from transitlos.scoring.defaults import REGIONS, RegionParameters, UNVALIDATED_REGIONS
 from .speed import speed_score
 from .stop_score import stop_score
 from .walk_access import walk_decay, walk_time_for_decay
@@ -43,3 +45,17 @@ __all__ = [
     "RegionParameters",
     "UNVALIDATED_REGIONS",
 ]
+
+_PARAMS = ("Curve", "ScoreParams", "DEFAULT")
+# distance_matrix imports this package, so these cannot be imported at the top.
+_DISTANCE_MATRIX = ("build_intelligent_distance_matrix", "ceil_to_grid", "ceil_to_grid_array")
+
+
+def __getattr__(name: str) -> Any:
+    """Import on first use: the parameter objects (numpy) and the distance matrix (polars, import cycle)."""
+    import importlib
+    if name in _PARAMS:
+        return getattr(importlib.import_module(".params", __name__), name)
+    if name in _DISTANCE_MATRIX:
+        return getattr(importlib.import_module("transitlos.access.distance_matrix"), name)
+    raise AttributeError(name)

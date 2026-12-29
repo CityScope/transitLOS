@@ -1,8 +1,8 @@
 """Headway score `H(headway)`: converts a service headway into a [0, 1] score.
 
-    H(headway) = 1                                                     for headway <= 5 min
-    H(headway) = (headway / 5)^(-eps5) * exp(-(q / 2) * ln^2(headway / 5))   for headway > 5 min
-        with eps(headway) = p + q * ln(headway), eps5 = eps(5)
+    H(headway) = 1                                                     for headway <= 3 min
+    H(headway) = (headway / 3)^(-eps3) * exp(-(q / 2) * ln^2(headway / 3))   for headway > 3 min
+        with eps(headway) = p + q * ln(headway), eps3 = eps(3)
 
 the closed-form solution of `d(ln H) / d(ln headway) = -eps(headway)`: the elasticity of the score to the headway grows with the
 headway. Defaults: `parameters.RegionParameters` (`h_saturation_minutes`, `h_elasticity_p`, `h_elasticity_q`).
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 
-from .parameters import REGIONS
+from transitlos.scoring.defaults import REGIONS
 from ._warnings import warn_if_unvalidated_region
 
 
@@ -25,7 +25,7 @@ def frequency_score(
 ) -> float:
     """Compute `H(headway)`, a [0, 1] frequency score from a service headway.
 
-    Below `saturation_minutes` (5 min) the score is exactly 1.0. Above it, the score follows the log-linear-elasticity
+    Below `saturation_minutes` (3 min) the score is exactly 1.0. Above it, the score follows the log-linear-elasticity
     closed form described in the module docstring.
 
     Args:
@@ -35,7 +35,7 @@ def frequency_score(
             compatibility -- every region now shares identical, universal
             parameters (see `parameters.py`'s module docstring).
         saturation_minutes: Headway (min) at/below which score is 1.0.
-            Defaults to the region's `h_saturation_minutes` (5.0).
+            Defaults to the region's `h_saturation_minutes` (3.0).
         elasticity_p: Intercept of `eps(headway) = p + q*ln(headway)`.
             Defaults to the region's `h_elasticity_p`.
         elasticity_q: Slope of the same fit. Defaults to the region's

@@ -35,7 +35,13 @@
   "SI": 56960,
   "SK": 46290,
   "UK": 62220,
-  "US": 85270
+  "US": 85270,
+  "CN": 24000,
+  "TW": 73000
  },
- "source": "World Bank NY.GNP.PCAP.PP.CD"
+ "source": "World Bank NY.GNP.PCAP.PP.CD",
+ "estimated": [
+  "CN",
+  "TW"
+ ]
 }

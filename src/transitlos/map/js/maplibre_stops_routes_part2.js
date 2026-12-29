@@ -1,5 +1,6 @@
 
   var stopsData = __PY_0__;
+  window.__transitOnMap = {routes: typeof routesFC === 'undefined' ? null : routesFC, stops: stopsData};   // what the cards of stops and lines read on a page whose data come in chunks
   var sMin = stopsData.score_domain[0], sMax = stopsData.score_domain[1];
   var blueScale = stopsData.blue_scale;
   function blueFor(t) {
@@ -76,9 +77,9 @@
     // `map.on(type, layerId, cb)` re-resolves the layer by id on each
     // event) keeps working unmodified after a rebuild.
     var __stopClusterBands = [
-      {maxZoom: 12, radius: 42},
-      {maxZoom: 15, radius: 22},
-      {maxZoom: Infinity, radius: 14},
+      {maxZoom: 12, radius: 48},
+      {maxZoom: 15, radius: 26},
+      {maxZoom: Infinity, radius: 17},
     ];
     function __stopClusterRadiusForZoom(z) {
       for (var i = 0; i < __stopClusterBands.length; i++) {
@@ -86,7 +87,7 @@
       }
       return __stopClusterBands[__stopClusterBands.length - 1].radius;
     }
-    var __stopOverlayLayerIds = ['__stops_cluster', '__stops_cluster_count', '__stops_mode_icon', '__stops_hl', '__stops_score_label', '__stops_label'];
+    var __stopOverlayLayerIds = ['__stops_cluster', '__stops_cluster_count', '__stops_cluster_score', '__stops_mode_icon', '__stops_hl', '__stops_score_label', '__stops_label'];
     var __currentStopClusterRadius = null;
     function __teardownStopsOverlay() {
       __stopOverlayLayerIds.forEach(function(id) { if (map.getLayer(id)) map.removeLayer(id); });
@@ -96,24 +97,26 @@
     map.addSource('__stops_overlay', {
       type: 'geojson', data: stopsFC,
       cluster: true, clusterRadius: radius, clusterMaxZoom: 16,
-      clusterProperties: {'max_stop_score': ['max', ['coalesce', ['get', 'stop_score'], 0]]},
+      clusterProperties: {'max_stop_score': ['max', ['coalesce', ['get', 'stop_score'], 0]], 'best_mode': ['max', ['match', ['get', 'mode'], 'rail', 3, 'tram', 2, 1]]},   // best mode of the group: 3 rail, 2 tram, 1 bus
     });
+    // A group of stops is drawn like a stop: the symbol of the best mode in the group (rail, then tram, then bus), tinted by the best score of the group, the number of stops at its
+    // centre and the best score below it. (The mode icons are added below; the layer waits for them.)
     map.addLayer({
       id: '__stops_cluster',
-      type: 'circle',
+      type: 'symbol',
       source: '__stops_overlay',
       filter: ['has', 'point_count'],
+      layout: {
+        'icon-image': ['match', ['coalesce', ['get', 'best_mode'], 1], 3, '__mode_icon_rail', 2, '__mode_icon_tram', '__mode_icon_bus'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.27, 13, 0.31, 16, 0.36],
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'symbol-sort-key': ['coalesce', ['get', 'best_mode'], 1],
+      },
       paint: {
-        'circle-color': clusterColorExpr,
-        // Item (verbatim user request): "make the stops circles a bit
-        // smaller especially the maximum circles for very large groups" --
-        // shrunk from 14/18/24 to 10/13/16.
-        // 2026-09-29 (verbatim user request, "stop groups symbols smaller
-        // (more than little)"): shrunk further, 10/13/16 -> 7/9/11.
-        'circle-radius': ['step', ['get', 'point_count'], 7, 25, 9, 100, 11],
-        'circle-stroke-width': 1.5,
-        'circle-stroke-color': '#ffffff',
-        'circle-opacity': 0.85,
+        'icon-color': ['interpolate', ['linear'], ['coalesce', ['get', 'max_stop_score'], sMin], sMin, blueFor(0), sMax, blueFor(1)],
+        'icon-halo-color': '#000000',
+        'icon-halo-width': 1.2,
       },
     });
     map.addLayer({
@@ -121,11 +124,21 @@
       type: 'symbol',
       source: '__stops_overlay',
       filter: ['has', 'point_count'],
-      layout: {'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12},
-      // Round 15 (item 4): black text + a real white halo so the count
-      // reads clearly over any cluster-circle color, matching the user's
-      // explicit "black text with white border" ask.
-      paint: {'text-color': '#000000', 'text-halo-color': '#ffffff', 'text-halo-width': 1.8, 'text-halo-blur': 0.3},
+      layout: {'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 7.5, 'text-allow-overlap': true, 'text-ignore-placement': true},
+      paint: {'text-color': '#000000', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6, 'text-halo-blur': 0.3},
+    });
+    map.addLayer({
+      id: '__stops_cluster_score',
+      type: 'symbol',
+      source: '__stops_overlay',
+      filter: ['has', 'point_count'],
+      layout: {
+        'text-font': ['Noto Sans Regular'],
+        'text-field': ['number-format', ['coalesce', ['get', 'max_stop_score'], 0], {'min-fraction-digits': 2, 'max-fraction-digits': 2}],
+        'text-size': 8, 'text-offset': [0, 0.95], 'text-anchor': 'top',
+        'text-allow-overlap': true, 'text-ignore-placement': true,
+      },
+      paint: {'text-color': '#000000', 'text-halo-color': '#ffffff', 'text-halo-width': 1.4},
     });
     // Stop icons -- NO circle background/symbol at all (nothing drawn
     // under the icon). Per user request, the mode glyph is now a real Font
@@ -189,7 +202,7 @@
         // stay ungrouped without crowding each other.
         // 2026-09-29 (verbatim user request, "make the stop symbols a
         // little bit smaller"): 0.48 -> 0.42.
-        'icon-size': 0.42,
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.27, 13, 0.31, 16, 0.36],   // 2026-12-24, user request: smaller again, and by zoom
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['match', ['get', 'mode'], 'rail', 3, 'tram', 2, 1],   // rail drawn above tram above bus
@@ -200,7 +213,7 @@
           sMin, blueFor(0), sMax, blueFor(1),
         ],
         'icon-halo-color': '#000000',   // black outline so the stop icons stand out from the background
-        'icon-halo-width': 1.6,
+        'icon-halo-width': 1.2,
       },
     });
     map.addLayer({
@@ -225,11 +238,12 @@
         // buffer, `__new_access` wins over the static `stop_score` --
         // `coalesce` picks the first non-null, so unaffected stops still
         // just show their original stop_score, unchanged.
+        'text-font': ['Noto Sans Regular'],
         'text-field': ['case', ['any', ['has', '__new_access'], ['has', 'stop_score']],
           ['number-format', ['coalesce', ['get', '__new_access'], ['get', 'stop_score']],
             {'min-fraction-digits': 2, 'max-fraction-digits': 2}], ''],
-        'text-size': 9,
-        'text-offset': [0, 1.15],
+        'text-size': 8,
+        'text-offset': [0, 0.95],
         'text-anchor': 'top',
         'text-allow-overlap': true,
         'text-ignore-placement': true,
@@ -245,6 +259,7 @@
       filter: ['!', ['has', 'point_count']],
       minzoom: 16,
       layout: {
+        'text-font': ['Noto Sans Regular'],
         'text-field': ['get', 'stop_name'],
         'text-size': 10,
         'text-offset': [0, 2.1],
@@ -481,7 +496,10 @@
     function fmtReliability(p) {
       return (p.reliability != null) ? fmt2(p.reliability) : 'N/A (not measured)';
     }
-    map.on('click', '__stops_mode_icon', function(e) {
+    var __stopClick = null;   // where the open stop popup came from: it is drawn again when the stop data changes (a scoring change)
+    function __openStopPopup(e) {
+      if (window.__stopCard) return window.__stopCard(e);
+      __stopClick = {lngLat: e.lngLat, point: e.point || map.project(e.lngLat)};
       // Bug fix (user report): clicking a stop marker must NEVER also open
       // the hex/circle/census shape popup underneath it. This map embeds
       // MapLibre GL (this `map`) as an overlay inside the outer Leaflet map
@@ -520,7 +538,7 @@
       function uniqRoutes(list) {
         var seenR = {}, out = [];
         list.forEach(function(r) { var k = r.mode + '|' + String(r.label).trim().toLowerCase(); if (!seenR[k]) { seenR[k] = 1; out.push(r); } });
-        return out;
+        return out.sort(function(a, b) { return (a.kept === false) - (b.kept === false) || MODES.indexOf(a.mode) - MODES.indexOf(b.mode); });   // the ones that give the stop its score first, then rail, tram, bus
       }
       function box(hh) { return '<div style="max-height:96px;overflow-y:auto;padding-right:4px;">' + hh + '</div>'; }
       function sec(title) { return '<tr><td colspan="2" style="padding:7px 0 2px;font-weight:700;color:#2b3a4a;font-size:11px;text-transform:uppercase;letter-spacing:.03em;border-top:1px solid #e6e9ee;">' + title + '</td></tr>'; }
@@ -566,7 +584,19 @@
         '<span style="font-weight:700;font-size:13.5px;">' + prettyName(p.stop_name || 'Stop') + '</span></div>' +
         '<table style="border-collapse:collapse;width:100%;">' + rows + '</table></div>';
       stopPopup.setLngLat(e.lngLat).setHTML(html).addTo(map);
-    });
+    }
+    map.on('click', '__stops_mode_icon', __openStopPopup);
+    var __refresh0 = window.__refreshStopsData;
+    window.__refreshStopsData = function() {
+      __refresh0();
+      if (!__stopClick || !stopPopup.isOpen()) return;
+      var c = __stopClick;
+      map.once('idle', function() {
+        if (!stopPopup.isOpen()) return;
+        var f = map.queryRenderedFeatures(c.point, {layers: ['__stops_mode_icon']})[0];
+        if (f) __openStopPopup({features: [f], lngLat: c.lngLat, point: c.point});
+      });
+    };
     stopPopup.on('close', function() { if (map.getLayer('__stops_hl')) map.setFilter('__stops_hl', ['==', ['get', 'parent_station'], '__none__']); });
     map.on('click', '__stops_cluster', function(e) {
       // Same fix as `__stops_mode_icon` above: a cluster click must not

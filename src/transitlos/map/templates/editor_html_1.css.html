@@ -1,0 +1,166 @@
+
+<style>
+  /* Item 11: grouped with #statsButton (same bottom-left corner stack,
+     same circular look) rather than living alone in the top-right.
+     Stacked ABOVE #statsButton (same `left`, `bottom` increased by one
+     button-height-plus-gap -- the 44px spacing #statsButton itself uses
+     against the scale bar below it) rather than beside it, per live-
+     testing feedback that a horizontal layout here felt cramped. */
+  #editModeButton {
+    position:absolute; bottom:100px; left:10px; z-index:1000;
+    background:white; width:34px; height:34px; border-radius:50%; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size:16px;
+    box-shadow:0 1px 4px rgba(0,0,0,0.3); transition: transform 0.12s, box-shadow 0.12s;
+  }
+  #editModeButton:hover { transform: scale(1.08); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  #editModeButton.active { background:#2b6cb0; color:white; }
+  #editorPanel {
+    display:none; position:absolute; top:10px; left:60px; z-index:1200; background:white;
+    padding:8px 10px; border-radius:6px; box-shadow:0 1px 6px rgba(0,0,0,0.35);
+    font:11.5px sans-serif; width:262px; max-height:82vh; overflow-y:auto; box-sizing:border-box;
+  }
+  #editorPanel h4 { margin:0 0 6px; font-size:12.5px; color:#222; }
+  #editorPanel .divider { margin:7px 0; border-top:1px solid #e5e8eb; }
+  #editorPanel button {
+    font:11px sans-serif; padding:3px 7px; margin:0 3px 3px 0; border:1px solid #c8cdd3;
+    background:#f7f8fa; border-radius:4px; cursor:pointer; color:#222;
+  }
+  #editorPanel button:hover { background:#eceff3; }
+  #editorPanel button.on { background:#2b6cb0; border-color:#2b6cb0; color:white; }
+  #editorPanel button.primary { background:#2b6cb0; border-color:#2b6cb0; color:white; }
+  /* Item 12: Compute is the single most important action in the panel --
+     bigger, bolder, and visually separated from the other buttons. */
+  #editorCompute {
+    font-size:13px; font-weight:700; padding:6px 14px; margin:0 0 6px 0;
+    display:block; width:100%; box-shadow:0 1px 4px rgba(43,108,176,0.5);
+  }
+  #editorTopButtonsRow { display:flex; gap:4px; }
+  #editorTopButtonsRow button { flex:1; margin:0; }
+  /* Item 12: grade separation is an important, cost-driving choice -- the
+     button panel (`#editorGradeSepWrap`) is auto-shown while drawing/
+     extending so it stays a visually prominent, always-live control
+     (interactive even mid-draw), without a second dedicated dropdown. */
+  #editorGradeSepWrap.default-mode {
+    border:2px solid #2b6cb0; border-radius:6px; padding:5px 6px; margin:4px 0;
+    background:#eef4fb;
+  }
+  /* Item: grade-separation "paint" mode (outside draw/extend) -- the armed
+     button uses the same `.on` highlight as everywhere else; this wrap style
+     just marks the whole panel as "live" the way default-mode does. */
+  #editorGradeSepWrap.paint-mode {
+    border:2px solid #7a3ea1; border-radius:6px; padding:5px 6px; margin:4px 0;
+    background:#f6effa;
+  }
+  .gradesep-btn-speed { display:block; font-size:9.5px; font-weight:400; color:#666; }
+  #editorGradeSepWrap.paint-mode .gradesep-btn-speed,
+  #editorGradeSepWrap.default-mode .gradesep-btn-speed { color:#88909a; }
+  #editorGradeSepButtons button.on .gradesep-btn-speed { color:#dbe8f7; }
+  /* Item 2: "Draw" is the single action available on a brand-new route with
+     no geometry yet -- give it the same visual weight `#editorCompute`
+     already has, so the primary next step is unmistakable. */
+  #editBtnDraw.draw-prominent {
+    font-size:13px; font-weight:700; padding:7px 14px; margin:2px 0 6px;
+    display:block; width:100%; box-sizing:border-box;
+    background:#2b6cb0; border-color:#2b6cb0; color:#fff;
+    box-shadow:0 1px 4px rgba(43,108,176,0.5);
+  }
+  #editBtnDraw.draw-prominent:hover { background:#245a92; }
+  #editorPanel label { display:block; font-weight:600; color:#444; margin:4px 0 2px; font-size:11px; }
+  #editorPanel input[type=text], #editorPanel input[type=number], #editorPanel select {
+    width:100%; padding:3px 5px; border:1px solid #d5d9de; border-radius:4px;
+    background:#f9fafb; font:11.5px sans-serif; color:#222; box-sizing:border-box;
+  }
+  #editorPanel input[type=color] { width:100%; height:24px; padding:0; border:1px solid #d5d9de; border-radius:4px; }
+  .editor-route-row {
+    display:flex; align-items:center; gap:4px; padding:2px 0; border-bottom:1px solid #f0f2f4;
+  }
+  .editor-route-row .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .editor-route-row .swatch { width:10px; height:10px; border-radius:2px; flex:none; }
+  .editor-route-row.readonly { color:#888; }
+  #editorHint { color:#555; font-style:italic; min-height:13px; margin-top:4px; }
+  #editorScenarioModal {
+    display:none; position:absolute; top:0; left:0; right:0; bottom:0; z-index:1400;
+    background:rgba(0,0,0,0.35); align-items:center; justify-content:center; font:12px sans-serif;
+  }
+  #editorScenarioModal .box {
+    background:white; padding:14px 16px; border-radius:8px; width:300px;
+    box-shadow:0 3px 16px rgba(0,0,0,0.4);
+  }
+  #editorScenarioModal h4 { margin:0 0 8px; font-size:13px; }
+  #editorScenarioModal input, #editorScenarioModal select {
+    width:100%; padding:4px 6px; border:1px solid #d5d9de; border-radius:4px;
+    font:12px sans-serif; box-sizing:border-box;
+  }
+  #editorScenarioModal button {
+    font:11.5px sans-serif; padding:4px 9px; margin:0 4px 0 0; border:1px solid #c8cdd3;
+    background:#f7f8fa; border-radius:4px; cursor:pointer;
+  }
+  #editorScenarioModal button.primary { background:#2b6cb0; border-color:#2b6cb0; color:white; }
+  #editorScenarioModal .divider { margin:9px 0; border-top:1px solid #e5e8eb; }
+  #editorScenarioError { color:#c0392b; min-height:14px; margin:4px 0; font-size:11px; }
+  /* Always visible -- in AND out of edit mode (spec) -- so `display` is set
+     here, not toggled by enter/exitEditMode. Out of edit mode it reports the
+     reserved "current" scenario's own population-weighted level of service. */
+  /* max-width reserves 230px on EACH side (the top-right mapLegend's own
+     ~220px column, mirrored on the left for the top-left zoom control) --
+     not just 220px total. Being horizontally centered (`translateX(-50%)`),
+     this bar grows equally in both directions from center, so a
+     "100vw - <legend width>" budget only accounted for one side and let the
+     bar's right edge run straight into the legend on any window narrower
+     than ~1000px (reproduced headless: mapLegend and editSummaryBar
+     bounding rects genuinely overlapped at 768px width). Reserving the
+     margin on both sides guarantees no overlap at any window width. */
+  #editSummaryBar {
+    display:block; position:absolute; top:10px; left:50%; transform:translateX(-50%);
+    z-index:1200; background:white; padding:5px 12px; border-radius:6px;
+    box-shadow:0 1px 6px rgba(0,0,0,0.3); font:12px sans-serif; color:#333; white-space:nowrap;
+    /* Item 3 (verbatim user request): "make sure all this text and the
+       number fit in the panel and otherwise make the panel wider" --
+       widened from `100vw - 460px` (which could clip/ellipsis a custom
+       scenario's full line: name + score + cost + impact + impact/$M +
+       emoji) to `100vw - 40px`, just enough margin to clear the corner UI
+       (basemap switcher etc.) on a normal window. */
+    max-width:calc(100vw - 40px); overflow:hidden; text-overflow:ellipsis;
+  }
+  #editSummaryBar .sep { color:#c3c8ce; margin:0 5px; }
+  #editSummaryBar .k { color:#777; }
+  #editSummaryBar .v { font-weight:600; }
+  #editSummaryBar .emoji { font-size:14px; margin-left:5px; vertical-align:-1px; }
+  #editSummaryBar .stale { color:#b8860b; }
+  #editSummaryName { cursor:pointer; }
+  #editSummaryName:hover { text-decoration:underline; }
+</style>
+
+<!-- Top-center summary bar (Phase 4). One compact line, always on screen:
+     scenario name, population-weighted level of service, and -- for a custom
+     (non-"current") scenario -- total cost, impact, impact-per-$M and the
+     impact_score emoji. Labels are deliberately abbreviated (spec: "make the
+     labels compact") so the whole line fits at a normal window width. -->
+<div id="editSummaryBar"><b id="editSummaryName">-</b><span id="editSummaryRest"></span></div>
+
+<!-- Item 11: grouped next to the statistics (table/plots) button, bottom-left corner. -->
+<div id="editModeButton" title="Scenario editor">&#9998;</div>
+
+<div id="editorPanel">
+  <h4 id="editorPanelTitle">Scenario editor</h4>
+  <div id="editorScenarioLine" style="margin-bottom:4px;"></div>
+  <button id="editorCompute" class="primary">&#9889; Compute</button>
+  <div id="editorTopButtonsRow">
+    <button id="editorSwitchScenario">Switch scenario</button>
+    <button id="editorExport">Export</button>
+    <button id="editorImport">Import</button>
+    <input type="file" id="editorImportFile" accept="application/json" style="display:none;">
+  </div>
+  <div id="editorComputeStatus" style="color:#666;margin-top:3px;"></div>
+  <div class="divider"></div>
+  <div id="editorRouteListWrap">
+    <label>Routes</label>
+    <div id="editorRouteList"></div>
+    <button id="editorNewRoute" class="primary">+ New route</button>
+  </div>
+  <div id="editorRouteEditor" style="display:none;">
+    <div class="divider"></div>
+    <label>Route name</label>
+    <input type="text" id="editRouteName" placeholder="e.g. Green Line X">
+    <label>Mode</label>
+    <select id="editRouteMode">

@@ -1,4 +1,4 @@
-"""The development view is measured on the buffer density (3, 4 or 5 km) that correlates best with the level of service."""
+"""The development view is measured on the density within 1 km."""
 import geopandas as gpd
 import numpy as np
 
@@ -15,9 +15,9 @@ def frame(**cols):
     return gpd.GeoDataFrame(data)
 
 
-def test_best_correlated_buffer_is_chosen():
-    g = frame(population_per_km2_buffer_3km=lambda b, r: np.exp(np.log(b) + r.normal(0, 1.5, len(b))), population_per_km2_buffer_5km=lambda b, r: b * 1.0)
-    assert density_field(g) == "population_per_km2_buffer_5km"
+def test_the_nearest_buffer_is_used():
+    g = frame(population_per_km2_buffer_1km=lambda b, r: b * 1.0, population_per_km2_buffer_5km=lambda b, r: b * 2.0)
+    assert density_field(g) == "population_per_km2_buffer_1km"
 
 
 def test_falls_back_to_the_cell_density():

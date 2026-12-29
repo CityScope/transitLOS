@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("pyGTFSHandler")
 from test_direction_subset import DAY, END, START, _deps, _modes, _run, departures_with_direction  # noqa: E402
 
-from transitlos.scoring.direction_subset import _scores, best_stop_scores_by_direction, direction_headway_minutes  # noqa: E402
+from transitlos.transit.direction_subset import _scores, best_stop_scores_by_direction, direction_headway_minutes  # noqa: E402
 
 S, E = 6 * 3600.0, 22 * 3600.0     # the scoring window
 T = E - S

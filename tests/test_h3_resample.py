@@ -1,4 +1,4 @@
-"""Tests for transitlos.h3_resample.level_of_service_to_h3.
+"""Tests for transitlos.access.h3_resample.level_of_service_to_h3.
 
 Covers the transit-specific policy layered on top of
 `geohierarchy.edges.edges_to_h3_by_distance`: max-score-per-cell, the
@@ -9,7 +9,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import LineString, box
 
-from transitlos.h3_resample import level_of_service_to_h3
+from transitlos.access.h3_resample import level_of_service_to_h3
 
 
 @pytest.fixture

@@ -28,7 +28,8 @@ __PY_3__
     var d = window.__disc;
     var m = 1.0 + d.vCeilingBonus;
     var n = d.vShapeN;
-    var k = d.vAnchorKmh * Math.pow(m - 1.0, 1.0 / n);
+    avgSpeedKmh = Math.max(avgSpeedKmh, 5);   // slower services score as 5 km/h
+  var k = d.vAnchorKmh * Math.pow(m - 1.0, 1.0 / n);
     return m * Math.pow(avgSpeedKmh, n) / (Math.pow(avgSpeedKmh, n) + Math.pow(k, n));
   }
   function __jsFrequencyScore(headwayMinutes) {

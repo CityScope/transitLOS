@@ -12,6 +12,12 @@ tabs and by the custom dropdowns (which are also ordered by relevance). Pass `si
 """
 from __future__ import annotations
 
+from typing import Any, Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:   # names of the annotations only
+    import geopandas as gpd
+
 import json
 import re
 from typing import Dict, Iterable, List, Optional
@@ -31,7 +37,7 @@ _PARTY = re.compile(r"^(?P<prefix>.*elec_(?:national|state|municipal)_\d{4})_par
 _ALWAYS = {"population", "urbanization_smod", "level_of_service", "pop_density", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km", "pop_jobs_density", "jobs_share", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km"}
 
 
-def _wcorr2(x, y, w):
+def _wcorr2(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
     m = np.isfinite(x) & np.isfinite(y) & np.isfinite(w) & (w > 0)
     if m.sum() < 8:
         return 0.0
@@ -43,7 +49,7 @@ def _wcorr2(x, y, w):
     return float(cov * cov / (vx * vy)) if vx > 0 and vy > 0 else 0.0
 
 
-def _anova_diff(x, y, w) -> float:
+def _anova_diff(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
     m = np.isfinite(x) & np.isfinite(y) & np.isfinite(w) & (w > 0)
     if m.sum() < 8:
         return 0.0
@@ -57,7 +63,7 @@ def _anova_diff(x, y, w) -> float:
     return float(abs((w[hi] * y[hi]).sum() / w[hi].sum() - (w[lo] * y[lo]).sum() / w[lo].sum()))
 
 
-def _num(v) -> float:
+def _num(v: Any) -> float:
     """`v` as a sortable number (NaN / None sort last)."""
     try:
         v = float(v)
@@ -66,7 +72,7 @@ def _num(v) -> float:
     return v if v == v else -1.0
 
 
-def column_stats(gdf, fields: Iterable[str], score_col: str = "level_of_service") -> Dict[str, Dict[str, float]]:
+def column_stats(gdf: gpd.GeoDataFrame, fields: Iterable[str], score_col: str = "level_of_service") -> Dict[str, Dict[str, float]]:
     """`{field: {r2, anova}}` for every numeric field present on `gdf`.
 
     Args:
@@ -101,7 +107,7 @@ def column_stats(gdf, fields: Iterable[str], score_col: str = "level_of_service"
     return out
 
 
-def top_parties(gdf, max_parties: int = 4, min_share: float = 0.05) -> set:
+def top_parties(gdf: gpd.GeoDataFrame, max_parties: int = 4, min_share: float = 0.05) -> set:
     """Party columns to keep: per election (prefix) the `max_parties` most voted parties whose vote share is above `min_share`.
 
     Args:
@@ -173,6 +179,10 @@ def _elec(level: str, kind: str, us: bool) -> List[str]:
     return out
 
 
+#: sources whose prefix a column may carry
+SOURCES = ("ine", "eustat", "worldpop", "ba", "sii", "statcan", "lodes", "acs5", "ushs", "destatis", "cbs", "inegi", "dgbas")
+
+
 def _tw(name: str, *extra: str) -> List[str]:
     """A column name with its source-prefixed twins of the usual sources (``ine_``, ``eustat_``, ``worldpop_``)."""
     return [name, f"ine_{name}", f"eustat_{name}", f"worldpop_{name}", *extra]
@@ -206,17 +216,26 @@ def template(us: bool) -> List[tuple]:
         ("Population per km2 within 2 km", ["population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_2km"]),
         ("Population per km2 within 3 km", ["population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_3km"]),
         ("Population per km2 within 4 km", ["population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_4km"]),
+        ("Street length within 1 km (per km²)", ["streetLength_per_km2_radius_1km", "street_length_m_per_km2_buffer_1km"]), ("Street length within 3 km (per km²)", ["streetLength_per_km2_radius_3km", "street_length_m_per_km2_buffer_3km"]),
+        ("N nodes within 1 km (per km²)", ["nNodes_per_km2_radius_1km", "street_intersections_per_km2_buffer_1km"]), ("N nodes within 3 km (per km²)", ["nNodes_per_km2_radius_3km", "street_intersections_per_km2_buffer_3km"]),
         ("Population per km2 within 5 km", ["population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_5km"]),
         ("Households", _tw("households")),
-        ("Household size", ["people_per_household", "mean_household_size", "householdSizeMean", "ine_householdSizeMean", "eustat_householdSizeMean", "householdSizeMedian"]),
+        ("Household size (persons)", ["householdSizeMean", "mean_household_size", "householdSizeMedian", "people_per_household"]),
         # 2 transport
         ("Cars per capita", ["cars_per_capita"]),
-        ("Active commute share", ["active_commute_share"]), ("Car commute share", ["car_commute_share"]),
-        ("Public transport commute share", ["transit_commute_share", "public_transport_commute_share", "commute_transit_share"]),
-        ("Car commuters", ["carCommuters"]), ("Public transport commuters", ["publicTransportCommuters"]), ("Walking commuters", ["walkCommuters"]), ("Cycling commuters", ["bikeCommuters"]),
-        ("Median trip time", ["commuteTimeResidentsMedian", "commuteTimeMedian", "tripTimeMedian", "commuteTimeResidentsMean", "commuteTimeMean", "mean_commute_time_minutes"]),
-        ("Median trip speed", ["commuteSpeedResidentsMedian", "commuteSpeedMedian", "tripSpeedMedian", "commuteSpeedResidentsMean", "commuteSpeedResidents", "commuteSpeedMean"]),
-        ("Median trip distance", ["commuteDistanceResidentsMedian", "commuteDistanceMedian", "tripDistanceMedian", "commuteDistanceResidentsMean", "commuteDistanceMean"]),
+        # the shares of a page (transitlos.web.mode_columns): transit against motorized trips, walking on its own, of all trips
+        ("Transit share", ["transit_share"]), ("Walk share", ["walk_share"]), ("Walking and cycling share", ["active_share"]), ("Bike share", ["bike_share"]),
+        # the three broad groups (always together; shares of their sum) and the detailed modes
+        ("Transit commute share", ["transit_commute_share", "public_transport_commute_share", "commute_transit_share", "share_transit"]),
+        ("Motorized commute share", ["motorized_commute_share", "share_motorized"]),
+        ("Active commute share", ["active_commute_share", "share_active"]),
+        ("Car commute share", ["car_commute_share"]), ("Walking commute share", ["walk_commute_share", "share_walk"]), ("Cycling commute share", ["bike_commute_share"]),
+        ("Public transport commuters", ["publicTransportCommuters"]), ("Motorized commuters", ["motorizedCommuters"]), ("Car commuters", ["carCommuters"]),
+        ("Walking commuters", ["walkCommuters"]), ("Cycling commuters", ["bikeCommuters"]),
+        # median over all modes (never a mean, never one mode); the full tables may also have bins (``..._bin_<lo>_<hi>`` shares) and per-mode values (``tripTimeMedian_<mode>``)
+        ("Median trip time", ["commuteTimeResidentsMedian", "commuteTimeMedian", "tripTimeMedian", "commuteTimeWorkersMedian"]),
+        ("Median trip speed", ["commuteSpeedResidentsMedian", "commuteSpeedMedian", "tripSpeedMedian", "commuteSpeedWorkersMedian"]),
+        ("Median trip distance", ["commuteDistanceResidentsMedian", "commuteDistanceMedian", "tripDistanceMedian", "commuteDistanceWorkersMedian"]),
         # 3 education
         ("Primary education or less", _tw("educationPrimaryOrLessPopulation")), ("Secondary education", _tw("educationSecondaryPopulation")),
         ("University education", _tw("educationUniversityPopulation")), ("Other tertiary education", _tw("educationOtherTertiaryPopulation")),
@@ -230,7 +249,7 @@ def template(us: bool) -> List[tuple]:
         # 5 income
         ("Median income per person", ["incomePerCapitaMedian", "income_per_capita_median", "median_household_income", "medianHouseholdIncome"]),
         ("Mean income per person", ["incomePerCapitaMean", "income_per_capita_mean", "meanHouseholdIncome", "ine_meanHouseholdIncome", "ine_incomeGrossHouseholdMean", "eustat_incomeFamilyMean"]),
-        ("Population in poverty", _tw("povertyPopulation")), ("Poverty rate", ["poverty_share"]),
+        ("Population in poverty", _tw("povertyBelow100") + _tw("povertyPopulation")), ("Poverty rate", ["poverty_share"]),
         ("At-risk-of-poverty rate", ["atRiskOfPovertyRate"]),
         ("GDP per capita", ["gdpPerCapitaPps", "gdp_per_capita"]),
         ("Gini index", ["income_gini_index", "giniIndex", "ine_giniIndex"]),
@@ -246,9 +265,11 @@ def template(us: bool) -> List[tuple]:
             T.append((f"Election {lv}: {label}", _elec(lv, kind, us)))
     T += [
         # 9 housing
-        ("Home size m2", ["home_size_m2_mean", "listing_median_area_m2"]),
-        ("Rent per m2", ["rent_per_m2_mean"] if not us else ["rent_per_m2_mean", "listing_rent_per_m2"]),
-        ("Price per m2", ["price_per_m2_mean", "listing_price_per_m2"]),
+        ("Median dwelling size", ["home_size_m2_median", "listing_median_area_m2", "home_size_m2_mean", "homeSizeM2Mean", "eustat_dwellingAvgUsefulArea", "roomsMedian", "roomsMean"]),   # m2, or rooms where no m2 are published
+        ("Rent per m2", ["rent_per_m2_mean", "listing_rent_per_m2", "rentPerM2Mean", "serpavi_rent_m2_latest"]),
+        ("Rent per home", ["rent_per_home_mean", "rentMedianGross", "rent_median", "tenantMedianMonthlyShelterCostsForRentedDwellings"]),
+        ("Price per m2", ["price_per_m2_mean", "listing_price_per_m2", r"re:^\w+_valor_tasado_total_eur_m2_(\d{4})$"]),
+        ("Price per home", ["price_per_home_mean", "homeValueMedian", "ownerMedianValueOfDwellings"]),
         ("Built before 1945", ["dwellings_built_before_1945_share"]), ("Built 1945-1970", ["dwellings_built_1945_1970_share"]),
         ("Built 1970-2000", ["dwellings_built_1970_2000_share"]), ("Built after 2000", ["dwellings_built_after_2000_share"]),
         ("Owner households", ["ownerHouseholds"]), ("Renter households", ["renterHouseholds"]),
@@ -258,11 +279,11 @@ def template(us: bool) -> List[tuple]:
         ("Dwellings per building", ["dwellingsPerBuilding", "dwellings_per_building"]),
         # 10 WorldPop (and the built-area estimate)
         ("WorldPop population", ["worldpop_population", "worldpopPopulationEstimate"]),
-        ("WorldPop overestimation", ["population_overestimation_vs_census"]), ("WorldPop underestimation", ["population_underestimation_vs_census"]),
+        ("WorldPop overestimation", ["population_overestimation_vs_census", "worldpop_population_overestimation_vs_census"]), ("WorldPop underestimation", ["population_underestimation_vs_census", "worldpop_population_underestimation_vs_census"]),
         ("WorldPop overestimation (share)", ["worldpop_overestimation_share"]), ("WorldPop underestimation (share)", ["worldpop_underestimation_share"]),
         ("Built-area population estimate", ["gba_builtSurfacePopulation", "builtAreaPopulationEstimate"]),
-        ("Built-area estimate overestimation", ["gba_population_overestimation_vs_census"]), ("Built-area estimate underestimation", ["gba_population_underestimation_vs_census"]),
-        ("Built-area estimate overestimation (share)", ["gba_overestimation_share"]), ("Built-area estimate underestimation (share)", ["gba_underestimation_share"]),
+        ("Population overestimation from built area", ["gba_population_overestimation_vs_census", "builtAreaOverestimation"]), ("Population underestimation from built area", ["gba_population_underestimation_vs_census", "builtAreaUnderestimation"]),
+        ("Population overestimation share from built area", ["gba_overestimation_share", "builtAreaOverestimationShare"]), ("Population underestimation share from built area", ["gba_underestimation_share", "builtAreaUnderestimationShare"]),
         # 11 geography (the area the cell is in, if any)
         ("UN metro area population", ["metro_population"]), ("Functional area population", ["functional_area_population"]),
     ]
@@ -274,7 +295,7 @@ _ETHNIC = re.compile(r"(^|_)(white|black|hispanic|latino|asian|native|indigenous
 _TOTALS = re.compile(r"^(.*_)?(religious|adherents|congregations|minority_religion|ethnoculturalMinority|ethnoculturalMajority)_share$", re.I)   # sums of groups, not groups
 
 
-def main_groups(finest, fields: List[str], top: Optional[int] = None, min_share: float = 0.05) -> List[str]:
+def main_groups(finest: Optional[gpd.GeoDataFrame], fields: List[str], top: Optional[int] = None, min_share: float = 0.05) -> List[str]:
     """The ethnocultural groups of the place: every share column of an ethnic, racial, religious or cultural group whose population-weighted mean is at least 5 % (largest
     first), religions among them: in the US black, Hispanic, white, Catholic, Southern Baptist ...; in Israel secular Jews, orthodox Jews, Arabs ...
 
@@ -285,7 +306,10 @@ def main_groups(finest, fields: List[str], top: Optional[int] = None, min_share:
         min_share: Smallest mean share kept (0.05 = 5 % of the population).
     """
     cand = [f for f in fields if (_RELIGION.search(f) or _ETHNIC.search(f)) and re.search(r"(share|pct)$", f) and "congregation" not in f and "minority" not in f.lower() and "foreign" not in f and not _TOTALS.match(f)]
-    if finest is None or not cand:
+    shares_of = {re.sub(r"(_share|_pct)$", "", f).lower() for f in cand}
+    counts = [f for f in fields if (_RELIGION.search(f) or _ETHNIC.search(f)) and re.search(r"Population$", f) and "foreign" not in f and "minority" not in f.lower()
+              and re.sub(r"Population$", "", f).lower() not in shares_of]   # a group with a count and no share column (Muslim residents): its count stands for it
+    if finest is None or not (cand or counts):
         return []
     try:
         w = np.asarray(finest["population"], dtype=float) if "population" in finest else None
@@ -303,6 +327,16 @@ def main_groups(finest, fields: List[str], top: Optional[int] = None, min_share:
         mean = float(np.average(v[m], weights=w[m] if w is not None else None))
         scale = 100.0 if np.nanmax(v[m]) > 1.5 else 1.0
         scores.append((mean / scale, c))
+    for c in counts:
+        try:
+            v = np.asarray(finest[c], dtype=float)
+        except Exception:  # noqa: BLE001
+            continue
+        if w is None:
+            continue
+        m = np.isfinite(v) & np.isfinite(w) & (w > 0)
+        if m.any() and float(w[m].sum()) > 0:
+            scores.append((float(v[m].sum() / w[m].sum()), c))
     return [c for sh, c in sorted(scores, reverse=True)[:top] if sh >= min_share]
 
 
@@ -315,7 +349,18 @@ def best_buffer(columns: List[str], stats: Dict[str, Dict[str, float]]) -> Optio
     return max(buf, key=lambda c: _num(stats.get(c, {}).get("r2"))) if buf else None
 
 
-def template_columns(fields: List[str], us: bool):
+#: street-network columns (pycensus.transport.centrality): the simplified list keeps the most influential density column and the most influential centrality column
+STREET_DENSITY = ("streetLength_per_km2_radius_1km", "streetLength_per_km2_radius_3km", "nNodes_per_km2_radius_1km", "nNodes_per_km2_radius_3km")
+STREET_CENTRALITY = ("streetBetweenness1km", "streetBetweenness3km", "streetBetweenness10km", "streetHarmonicCloseness1km", "streetHarmonicCloseness3km")
+
+
+def best_of(columns: List[str], names: Iterable[str], stats: Dict[str, Dict[str, float]]) -> Optional[str]:
+    """Of the columns in ``names`` that are present, the one with the highest influence on the level of service (weighted R2)."""
+    have = [c for c in names if c in columns]
+    return max(have, key=lambda c: _num(stats.get(c, {}).get("r2"))) if have else None
+
+
+def template_columns(fields: List[str], us: bool) -> tuple:
     """Resolve the template against the available fields -> (columns in template order, {concept: column or None}).
 
     Args:
@@ -337,7 +382,7 @@ def template_columns(fields: List[str], us: bool):
                 resolved[concept] = c
                 break
         if resolved[concept] is None:   # a source-prefixed twin of a canonical name (ine_xxx / eustat_xxx / worldpop_xxx)
-            resolved[concept] = next((f for c in cands if not c.startswith("re:") for f in fields if f.endswith("_" + c) and f.split("_")[0] in ("ine", "eustat", "worldpop", "ba", "sii", "statcan", "lodes")), None)
+            resolved[concept] = next((f for c in cands if not c.startswith("re:") for f in fields if f.endswith("_" + c) and f.split("_")[0] in SOURCES), None)
     cols = [c for c in resolved.values() if c]
     return list(dict.fromkeys(cols)), resolved
 
@@ -354,10 +399,10 @@ COLUMN_SELECT_JS = r"""
   var PARTY_RE = /^(.*elec_(?:national|state|municipal)_\d{4}[A-Za-z]*)_party_(.+?)_(votes|share)$/, majorCache = new WeakMap();
   function majorParties(d) {
     if (majorCache.has(d)) return majorCache.get(d);
-    var groups = {}, w = d.population;
+    var groups = {}, w = d.population, F = (d.__facts && d.__facts.sum) || {};   // the totals of the columns that are files of their own (studytools.lazy_stats)
     Object.keys(d).forEach(function(c) {
-      var m = PARTY_RE.exec(c); if (!m || !Array.isArray(d[c])) return;
-      var a = d[c], t = 0;
+      var m = PARTY_RE.exec(c); if (!m || (F[c] == null && !Array.isArray(d[c]))) return;
+      var a = F[c] == null ? d[c] : [], t = F[c] || 0;
       for (var i = 0; i < a.length; i++) { var v = a[i]; if (v == null || isNaN(v)) continue; t += (m[3] === 'votes') ? v : v * (w && w[i] != null ? w[i] : 1); }
       var g = groups[m[1]] = groups[m[1]] || {}; (g[m[2]] = g[m[2]] || {})[m[3]] = t;
     });
@@ -398,11 +443,12 @@ COLUMN_SELECT_JS = r"""
     var max = usage && COMPARE.test(usage) ? (S.base || 'country') : window.__colTier();
     return TIER[t] <= TIER[max];
   }
+  window.__colTierOf = tierOf;
   window.__colTierOk = function(c, usage) { return tierOk(c, usage); };   // the tier rule alone (the place ranking lists only the columns every place shares by name)
   window.__colVisible = function(c, usage) {
     if (c === 'level_of_service' || c === 'population') return true;
+    if (usage && /^dist(Main|Overlay|By)Select$/.test(usage) && window.__comparePlace && window.__comparePlace('dist')) return window.__compareHas('dist', c);   // comparing two places: the columns both have under a shared name, in the simplified census or not
     if (!tierOk(c, usage)) return false;
-    if (usage && /^dist(Main|Overlay)Select$/.test(usage) && window.__compareHas && !window.__compareHas('dist', c)) return false;   // comparing two places: the names they share
     if (!majorInScope(c)) return false;
     // country-wide scope, also in the extended census: no party of a regional / municipal election (a regional party such as EH Bildu shows only
     // where that election is held, i.e. when the scope is its region or smaller)
@@ -432,6 +478,7 @@ COLUMN_SELECT_JS = r"""
     }).map(function(x) { return x[0]; });
   };
   function addToggle() {
+    return;   // the checkbox lives in the controls on the right of the map (addLegendToggle), not in the stats panel
     var host = document.getElementById('statsPanel');
     if (!host || document.getElementById('extCensusCheck')) return;
     var tabs = host.querySelector('.statsTabBtn'); tabs = tabs && tabs.parentNode;
@@ -465,7 +512,7 @@ COLUMN_SELECT_JS = r"""
 """
 
 
-def column_select_script(finest, fields: List[str], is_us: bool, global_logical=None, strip=None,
+def column_select_script(finest: gpd.GeoDataFrame, fields: List[str], is_us: bool, global_logical: Optional[Dict[str, str]] = None, strip: Optional[Callable[[str], str]] = None,
                          simplified: Optional[List[str]] = None, score_col: str = "level_of_service", base_tier: str = "country") -> str:
     """`simplified` overrides the fixed template; relevance (R^2 / ANOVA) only orders the dropdowns.
 
@@ -489,12 +536,34 @@ def column_select_script(finest, fields: List[str], is_us: bool, global_logical=
         simple = list(simplified)
     else:
         simple, concepts = template_columns(list(fields), is_us)
-        keep_buf = best_buffer(simple, stats)   # one density buffer: the one that goes with the level of service most
-        simple = [c for c in simple if not _BUFFER.search(c) or c == keep_buf]
-        concepts = {k: (v if not v or not _BUFFER.search(v) or v == keep_buf else None) for k, v in concepts.items()}
+        keep_buf = set()   # the census density radius that goes with the level of service most, and of the estimates (GBA, WorldPop) only the single best radius
+        fam_c = [c for c in fields if _BUFFER.search(c) and not c.startswith(("gba_", "worldpop_"))]
+        fam_e = [c for c in fields if _BUFFER.search(c) and c.startswith(("gba_", "worldpop_"))]
+        for fam in (fam_c, fam_e):
+            b = best_buffer(fam, stats)
+            if b:
+                keep_buf.add(b)
+        simple = [c for c in simple if not _BUFFER.search(c)] + sorted(keep_buf)
+        concepts = {k: (v if not v or not _BUFFER.search(v) or v in keep_buf else None) for k, v in concepts.items()}
         groups = main_groups(finest, fields)
         simple = list(dict.fromkeys(simple + groups))
         concepts.update({f"Ethnoculture: {c}": c for c in groups})
+        for topic, rx in (("Income / wages", r"income|wage|salary"), ("Education", r"educat|academic|degree"), ("Employment", r"employ|labou?r_force")):   # the most influential column of an economic / education topic the template did not find
+            if any(re.search(rx, c, re.I) and not c.startswith("elec") for c in simple):
+                continue
+            cand = [c for c in fields if re.search(rx, c, re.I) and c in stats and not c.startswith(("elec", "worldpop_", "gba_"))]
+            b = max(cand, key=lambda c: _num(stats[c].get("r2"))) if cand else None
+            if b:
+                simple.append(b)
+                concepts[topic] = b
+        drop = set(STREET_DENSITY) | set(STREET_CENTRALITY)   # one radius per street family (the template lists both): the one that goes with the level of service most
+        simple = [c for c in simple if c not in drop]
+        concepts = {k: (v if v not in drop else None) for k, v in concepts.items()}
+        for concept, names in (("Street length", STREET_DENSITY[:2]), ("Street nodes", STREET_DENSITY[2:]), ("Street centrality", STREET_CENTRALITY)):
+            best = best_of(list(fields), names, stats)
+            if best:
+                simple.append(best)
+                concepts[concept] = best
     r2 = sorted(stats, key=lambda c: -_num(stats[c]["r2"]))
     anova = sorted(stats, key=lambda c: -_num(stats[c]["anova"]))
     world = world_names()

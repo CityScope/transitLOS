@@ -1,18 +1,20 @@
-"""Res-9 data of the click / address popup (user 2026-11-16: "the stats popups stats resolution should be h3 res 9").
+"""Res-9 data of the map's cells: the click / address popup and the colour or opacity of the finest cells (user 2026-11-16: "the stats popups stats resolution should be h3 res 9").
 
-The pages' stats data stay at res 8 (a res-9 copy would be ~7 times larger: tens to hundreds of MB), so the popup reads its own small files,
-fetched only for the point clicked:
-
-    popup9/index.json                     {"res": 9, "chunk_res": 5, "cols": [...], "scopes": [kind, ...]}
-    popup9/c/<res-5 parent>.json.gz       {"h3": [...], "v": [[value per col], ...], "<kind>": [scope id per cell], ...}
-    popup9/q/<kind>_<id>.json             {col: quantiles}   (101 points for the wider scopes, 21 for the many small ones)
+    popup9/index.json, popup9/<tile>.cells   every column of every populated res-9 cell (fancymaps.sampling.celltable): a click reads one tile, a colour one column of the tiles in view
+    popup9/q/<kind>_<id>.json                {col: quantiles}   (101 points for the wider scopes, 21 for the many small ones)
 
 `write_popup_cells(cells, out_dir, scopes)` writes them from one frame of res-9 cells (column `h3`, the numeric columns of the map and one
-id column per scope kind). The browser side is `POPUP9_JS` (window.__popup9): row lookup, nearest populated neighbour, percentile tables.
+id column per scope kind). The browser side is `POPUP9_JS` (window.__popup9): row lookup, nearest populated neighbour, percentile tables, and window.__cellTable(base) (the table itself).
 """
 from __future__ import annotations
 
-import gzip
+from typing import Any, Union
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:   # names of the annotations only
+    import pandas as pd
+    import geopandas as gpd
+
 import json
 import os
 import re
@@ -20,13 +22,15 @@ from typing import Dict, Iterable, List, Optional
 
 import numpy as np
 
+from fancymaps.sampling import celltable
+
 POPUP_RES = 9
-CHUNK_RES = 5
+CHUNK_RES = 6
 DIRNAME = "popup9"
 _SKIP = {"h3", "h3_cell", "geometry", "_i", "GEOID", "geoid"}
 
 
-def _num(v: float):
+def _num(v: float) -> Union[int, float, None]:
     if v is None or not np.isfinite(v):
         return None
     if v == 0:
@@ -34,7 +38,7 @@ def _num(v: float):
     return float(f"{v:.5g}")
 
 
-def _safe(s) -> str:
+def _safe(s: Any) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]", "_", str(s))
 
 
@@ -45,7 +49,7 @@ def _quantiles(a: np.ndarray, n: int) -> Optional[List]:
     return [_num(x) for x in np.percentile(a, np.linspace(0, 100, n))]
 
 
-def write_popup_cells(cells, out_dir: str, scopes: Dict[str, Iterable], wide: Iterable[str] = (), cols: Optional[List[str]] = None,
+def write_popup_cells(cells: pd.DataFrame, out_dir: str, scopes: Dict[str, Iterable], wide: Iterable[str] = (), cols: Optional[List[str]] = None,
                       chunk_res: int = CHUNK_RES, extra_quantiles: Optional[Dict[str, np.ndarray]] = None) -> str:
     """`cells`: pandas frame of populated res-9 cells (`h3` + numeric columns). `scopes`: {kind: array of scope ids, one per cell (None = none)}.
     `wide`: the scope kinds with few, large members (state, nation, metro ...) -> 101-point tables; others get 21 points.
@@ -63,7 +67,6 @@ def write_popup_cells(cells, out_dir: str, scopes: Dict[str, Iterable], wide: It
     Returns:
         The ``popup9`` folder.
     """
-    import h3
     import pandas as pd
 
     df = cells.reset_index(drop=True)
@@ -71,21 +74,12 @@ def write_popup_cells(cells, out_dir: str, scopes: Dict[str, Iterable], wide: It
     if cols is None:
         cols = [c for c in df.columns if c not in _SKIP and c not in scopes and not str(c).startswith("u_") and pd.api.types.is_numeric_dtype(df[c])]
     base = os.path.join(out_dir, DIRNAME)
-    os.makedirs(os.path.join(base, "c"), exist_ok=True)
     os.makedirs(os.path.join(base, "q"), exist_ok=True)
     V = np.column_stack([pd.to_numeric(df[c], errors="coerce").to_numpy(dtype="float64") for c in cols]) if cols else np.zeros((len(df), 0))
     ids = df[cell_col].astype(str).to_numpy()
-    parents = np.array([h3.cell_to_parent(c, chunk_res) for c in ids])
     sc = {k: np.asarray(list(v), dtype=object) for k, v in scopes.items()}
-    order = np.argsort(parents, kind="stable")
-    bounds = np.flatnonzero(np.r_[True, parents[order][1:] != parents[order][:-1], True])
-    for a, b in zip(bounds[:-1], bounds[1:]):
-        idx = order[a:b]
-        out = {"h3": ids[idx].tolist(), "v": [[_num(x) for x in row] for row in V[idx]]}
-        for k, arr in sc.items():
-            out[k] = [None if (x is None or (isinstance(x, float) and not np.isfinite(x))) else str(x) for x in arr[idx]]
-        with gzip.open(os.path.join(base, "c", parents[order][a] + ".json.gz"), "wt", encoding="utf-8", compresslevel=6) as f:
-            json.dump(out, f, separators=(",", ":"))
+    celltable.write(base, np.array([int(c, 16) for c in ids], np.uint64), {c: V[:, j] for j, c in enumerate(cols)}, chunk_res, {k: [None if (x is None or x != x) else str(x) for x in v] for k, v in sc.items()},
+                    {"scopes": list(sc)})
     wide = set(wide)
     for k, arr in sc.items():
         n = 101 if k in wide else 21
@@ -101,9 +95,6 @@ def write_popup_cells(cells, out_dir: str, scopes: Dict[str, Iterable], wide: It
         tab = {c: q for j, c in enumerate(cols) if (q := _quantiles(V[m, j], 101)) is not None}
         with open(os.path.join(base, "q", f"{_safe(name)}.json"), "w", encoding="utf-8") as f:
             json.dump(tab, f, separators=(",", ":"))
-    index = {"res": POPUP_RES, "chunk_res": chunk_res, "cols": list(cols), "scopes": list(sc)}
-    with open(os.path.join(base, "index.json"), "w", encoding="utf-8") as f:
-        json.dump(index, f, separators=(",", ":"))
     return base
 
 
@@ -132,7 +123,7 @@ def world_quantiles(frames: Iterable, out_path: str, cols: Optional[List[str]] =
     return out_path
 
 
-def write_popup_source(cells, key: str, out_dir: str, county=None) -> str:
+def write_popup_source(cells: pd.DataFrame, key: str, out_dir: str, county: Optional[gpd.GeoDataFrame] = None) -> str:
     """Per state / community, from the stats-chunk step: `<out_dir>/popup_src/<key>.parquet` = the populated res-9 cells (`h3` + the map's
     numeric columns as float32) with `u_county` (the county / province GeoDataFrame `county`, GEOID by cell centre) and `u_state` = `key`.
 
@@ -188,71 +179,29 @@ def build_popup_from_sources(chunk_dir: str) -> str:
     return write_popup_cells(df, chunk_dir, scopes, wide=("state",), extra_quantiles={"nation": np.ones(len(df), dtype=bool)})
 
 
-# Browser side: window.__popup9(base) -> {row(lng, lat) -> Promise<null | {cell, row, ids}>, q(name) -> Promise<table | null>}
-POPUP9_JS = r"""
+# Browser side: window.__popup9(base) -> {row(lng, lat) -> Promise<null | {cell, row, ids}>, q(name) -> Promise<table | null>}; the cells are read by CellTable.
+POPUP9_JS = celltable.JS.read_text(encoding="utf-8") + r"""
 (function() {
   if (window.__popup9) return;
-  var inst = {};
-  function getJSON(url, gz) {
-    return fetch(url).then(function(r) { if (!r.ok) return null; return gz ? r.arrayBuffer() : r.json(); }).then(function(x) {
-      if (!gz || x == null) return x;
-      var u8 = new Uint8Array(x);
-      if (u8[0] === 0x1f && u8[1] === 0x8b && typeof DecompressionStream !== 'undefined')
-        return new Response(new Blob([x]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
-      return JSON.parse(new TextDecoder().decode(u8));
-    }).catch(function() { return null; });
-  }
+  var inst = {}, tables = {};
+  window.__cellTable = function(base) { return tables[base] || (tables[base] = new CellTable(base)); };
   window.__popup9 = function(base) {
     if (inst[base]) return inst[base];
-    var idx = null, idxP = null, chunks = {}, order = [], qs = {};
-    function index() { if (!idxP) idxP = getJSON(base + 'index.json').then(function(j) { idx = j; return j; }); return idxP; }
-    function chunk(p) {
-      if (!chunks[p]) {
-        chunks[p] = getJSON(base + 'c/' + p + '.json.gz', true).then(function(d) {
-          if (d) { d.__ix = {}; d.h3.forEach(function(c, i) { d.__ix[c] = i; }); }
-          return d;
-        });
-        order.push(p);
-        if (order.length > 40) delete chunks[order.shift()];
-      }
-      return chunks[p];
-    }
-    function rowOf(d, i) {
-      var r = {}; idx.cols.forEach(function(c, j) { r[c] = d.v[i][j]; });
-      var ids = {}; (idx.scopes || []).forEach(function(k) { if (d[k]) ids[k] = d[k][i]; });
-      return {row: r, ids: ids};
-    }
-    var api = {
+    var T = window.__cellTable(base), qs = {};
+    return (inst[base] = {
       row: function(lng, lat) {
-        return index().then(function(ix) {
-          if (!ix || typeof h3 === 'undefined') return null;
-          var cell = h3.latLngToCell(lat, lng, ix.res);
-          var near = h3.gridDisk(cell, 2), parents = {};
-          near.forEach(function(c) { parents[h3.cellToParent(c, ix.chunk_res)] = 1; });
-          var ps = Object.keys(parents);
-          return Promise.all(ps.map(chunk)).then(function(ds) {
-            var by = {}; ps.forEach(function(p, i) { by[p] = ds[i]; });
-            var own = by[h3.cellToParent(cell, ix.chunk_res)];
-            if (own && own.__ix[cell] !== undefined) { var o = rowOf(own, own.__ix[cell]); o.cell = cell; return o; }
-            // a click on an unpopulated cell: the nearest populated cell within two rings
-            var best = null, bd = 1e18, kc = Math.cos(lat * Math.PI / 180);
-            near.forEach(function(c) {
-              var d = by[h3.cellToParent(c, ix.chunk_res)]; if (!d || d.__ix[c] === undefined) return;
-              var ll = h3.cellToLatLng(c), dd = (ll[0] - lat) * (ll[0] - lat) + (ll[1] - lng) * (ll[1] - lng) * kc * kc;
-              if (dd < bd) { bd = dd; best = [c, d]; }
-            });
-            if (!best) return null;
-            var o2 = rowOf(best[1], best[1].__ix[best[0]]); o2.cell = best[0]; return o2;
-          });
+        return T.nearest(lng, lat).then(function(o) {
+          if (!o || !o.row) return null;
+          var ids = {}, row = {}, sc = T.index.scopes || [];
+          Object.keys(o.row).forEach(function(k) { if (sc.indexOf(k) >= 0) { if (o.row[k] !== null) ids[k] = o.row[k]; } else row[k] = o.row[k]; });
+          return {cell: o.cell, row: row, ids: ids};
         });
       },
       q: function(name) {
-        if (!(name in qs)) qs[name] = getJSON(base + 'q/' + String(name).replace(/[^A-Za-z0-9_.-]/g, '_') + '.json');
+        if (!(name in qs)) qs[name] = fetch(base + 'q/' + String(name).replace(/[^A-Za-z0-9_.-]/g, '_') + '.json').then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
         return qs[name];
       }
-    };
-    inst[base] = api;
-    return api;
+    });
   };
 })();
 """

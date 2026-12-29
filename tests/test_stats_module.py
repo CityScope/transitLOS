@@ -38,7 +38,7 @@ def test_service_features_roundtrip(tmp_path):
 
 def test_share_models_ablation():
     pytest.importorskip("lightgbm")
-    from transitlos.scoring import share_models
+    from transitlos.stats import share_models
     rng = np.random.default_rng(0); n = 1500; g = rng.integers(0, 15, n); a = rng.normal(size=n)
     X = pd.DataFrame({"service": a, "noise": rng.normal(size=n)}); share = 1 / (1 + np.exp(-(a - 2))) + 0.0
     ab = share_models.block_ablation(X, share, np.full(n, 100.), g, {"service": ["service"], "noise": ["noise"]}, params=dict(share_models.PARAMS, n_estimators=60, n_jobs=2))
