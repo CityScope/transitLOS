@@ -76,7 +76,7 @@ def _derived_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]],
     if "pop_workplaces_total" in gdf.columns:
         _alias_locals.setdefault("populationAndWorkplaces", "pop_workplaces_total")
     for col in gdf.columns:
-        if col in rows_by_col or col in _non_fields or col in _FIELD_EXCLUDE or str(col).startswith("_") or _metadata_source_for(col)[0]:
+        if col in rows_by_col or col in _non_fields or col in _FIELD_EXCLUDE or str(col).startswith("_") or str(col).endswith("_resolution") or _metadata_source_for(col)[0]:
             continue
         try:
             if not np.issubdtype(gdf[col].dtype, np.number):
@@ -151,7 +151,7 @@ def _census_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], 
     rows_by_col: Dict[str, Dict[str, object]] = {}
     order: List[str] = []
     for col in gdf.columns:
-        if col in _FIELD_EXCLUDE:   # columns kept off the map (duplicates, bookkeeping) get no metadata row either
+        if col in _FIELD_EXCLUDE or col.endswith("_resolution"):   # duplicates and bookkeeping
             continue
         source, level = _metadata_source_for(col)
         if not source:   # a census column renamed to its bare global name keeps its real source
@@ -276,7 +276,7 @@ def _column_metadata_rows(
     we do not need a separate share column"): maps a relative share
     column's name (e.g. `male_share`) to the absolute numerator column it
     was actually computed from (e.g. `malePopulation`) -- see
-    `code.pipeline._share_column_sources`, the CS_transitLOS-level function
+    the caller's function
     that derives this from `SHARE_COLUMNS`/the same numerator/denominator
     pairs `_add_share_columns` used to materialize the share column in the
     first place. When given, a share column no longer gets its own row;

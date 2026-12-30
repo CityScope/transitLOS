@@ -13,7 +13,10 @@
     sliders: I('<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>', 16), more: I('<path d="M5 8l5 5 5-5"/>', 14), close: I('<path d="M5 5l10 10M15 5L5 15"/>', 14),
   };
   const CSS = `
-#layer-switcher.pnl{width:264px !important;max-width:calc(100vw - 20px);box-sizing:border-box;padding:0 !important;border-radius:12px !important;box-shadow:0 2px 14px rgba(20,30,45,.22) !important;font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif !important;color:#1f2933;overflow:hidden auto !important;max-height:calc(100vh - 78px)}
+html:not(.ptlos-mobile):has(#layer-switcher.pnl:not([style*="display: none"])) #topBarAddressForm#topBarAddressForm{right:296px !important}
+html:not(.ptlos-mobile) #topBarAddressForm{right:74px !important;bottom:22px !important}
+.ptlos-mobile #topBarAddressForm{right:72px !important;bottom:calc(19px + env(safe-area-inset-bottom)) !important}
+#layer-switcher.pnl{top:auto !important;bottom:20px !important;right:20px !important;width:264px !important;max-width:calc(100vw - 20px);box-sizing:border-box;padding:0 !important;border-radius:12px !important;box-shadow:0 2px 14px rgba(20,30,45,.22) !important;font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif !important;color:#1f2933;overflow:hidden auto !important;max-height:calc(100vh - 86px)}
 .pnl #layer-switcher-head{display:flex !important;align-items:center;gap:6px;margin:0 !important;padding:8px 8px 8px 12px !important;position:sticky;top:0;background:inherit;z-index:3}
 .pnl #layer-switcher-head>span{display:flex;gap:4px;margin-left:auto}
 .pnl #layer-switcher-head button{width:28px !important;height:28px !important;border:0 !important;border-radius:7px !important;background:transparent !important;color:inherit !important;display:grid;place-items:center;cursor:pointer;padding:0 !important}
@@ -120,7 +123,7 @@ html.pnl-dark #layer-switcher.pnl{color:#e6ebf1}html.pnl-dark .pnl .pnl-seg butt
     const losOn = () => { const T = window.__transit && window.__transit.routes, rt = $('ovShowRoutesCheckbox'); if (T && T.none && rt && rt.closest('label')) rt.closest('label').style.display = 'none';   /* no line of the place has a shape to draw */
       const o = col && col.options[col.selectedIndex]; gLos.style.display = !o || /^(|level_of_service)$/.test(o.value) ? '' : 'none'; bTr.hidden = !gStop.firstChild || !!($('ovStopsCheckbox') && !$('ovStopsCheckbox').checked); }; losOn(); setInterval(losOn, 600);
     x.onclick = (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (document.documentElement.classList.contains('ptlos-mobile')) document.documentElement.classList.remove('ptlos-layers'); else { box.style.display = 'none'; open.style.display = ''; } };
-    const open = el('button', '', I('<path d="M3 6l7-3 7 3-7 3zM3 10l7 3 7-3M3 14l7 3 7-3"/>', 20)); open.type = 'button'; open.id = 'pnlOpen'; open.title = 'Layers'; open.style.cssText = 'position:fixed;right:10px;top:10px;z-index:1000;width:38px;height:38px;border:0;border-radius:9px;background:#fff;color:#1f2933;box-shadow:0 1px 6px rgba(20,30,45,.35);display:none;place-items:center;cursor:pointer'; open.onclick = () => { box.style.display = ''; open.style.display = 'none'; }; document.body.appendChild(open);
+    const open = el('button', '', I('<path d="M3 6l7-3 7 3-7 3zM3 10l7 3 7-3M3 14l7 3 7-3"/>', 20)); open.type = 'button'; open.id = 'pnlOpen'; open.title = 'Layers'; open.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:1000;width:42px;height:42px;border:0;border-radius:9px;background:#fff;color:#1f2933;box-shadow:0 1px 6px rgba(20,30,45,.35);display:none;place-items:center;cursor:pointer'; open.onclick = () => { box.style.display = ''; open.style.display = 'none'; }; document.body.appendChild(open);
     const dark = () => { const c = getComputedStyle(box).backgroundColor.match(/\d+/g) || [255]; document.documentElement.classList.toggle('pnl-dark', +c[0] < 110); }; dark(); setInterval(dark, 900);
     window.dispatchEvent(new CustomEvent('panelready')); return true;
   }

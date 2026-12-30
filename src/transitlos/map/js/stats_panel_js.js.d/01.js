@@ -263,7 +263,7 @@ function __placeCompareData(placeKey, area) {
     // fetch already supported, per explicit user request -- see
     // `_compare_with_control_html`'s own comment): was hardcoded `'../'`,
     // correct for a per-city `map.html` (one level below its siblings) but
-    // WRONG for `code.combined_map`'s page (lives at the CS_transitLOS
+    // WRONG for a combined map's page (lives at the
     // ROOT, directly alongside every city directory, no `../` needed) --
     // exactly the same city-root-vs-per-city-subdir distinction
     // `place_rank_fetch_prefix` already exists to handle for the Place-rank
@@ -591,7 +591,7 @@ var __anovaFields = __PY_4__;
 // function-local, NOT a `window` property, so an external caller assigning
 // `window.__anovaFields = [...]` creates an unrelated same-named global
 // that `renderAnova`/`renderRegression` never read (a real bug found live:
-// `CS_transitLOS/code/combined_map.py`'s per-city dynamic field rebuild did
+// a combined map's per-city dynamic field rebuild did
 // exactly that and silently had no effect -- `window.__anovaFields` looked
 // right when inspected, but the rendered ANOVA/Regression tabs kept using
 // the original build-time list). This setter runs INSIDE the closure, so

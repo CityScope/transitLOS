@@ -10,6 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 import importlib
+import os
+
+if "TRANSITLOS_DEVICE" in os.environ:   # one switch for the array work of the dependencies too
+    os.environ.setdefault("GEOHIERARCHY_DEVICE", os.environ["TRANSITLOS_DEVICE"])
 
 _API = ("level_of_service_to_h3", "compute_level_of_service", "compute_stop_scores", "cross_with_population", "download_and_prepare_stops",
         "equity_statistics", "prepare_street_network")

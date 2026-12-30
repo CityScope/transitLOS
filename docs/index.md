@@ -4,6 +4,7 @@ headline: "How good is the transit here?"
 lead: "A transit level-of-service score for every street, H3 cell and census unit."
 start: getting-started/installation/
 examples: examples/transit_level_of_service_map/
+map: examples/transit_level_of_service_result.html
 art: "Transit level of service of Cambridge in hexagons, with rail lines and stations"
 steps:
   - title: Stops

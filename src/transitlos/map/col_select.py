@@ -352,7 +352,7 @@ def best_buffer(columns: List[str], stats: Dict[str, Dict[str, float]]) -> Optio
     return max(buf, key=lambda c: _num(stats.get(c, {}).get("r2"))) if buf else None
 
 
-#: street-network columns (pycensus.transport.centrality): the simplified list keeps the most influential density column and the most influential centrality column
+#: street-network columns (UrbanAccessAnalyzer.street_columns): the simplified list keeps the most influential density column and the most influential centrality column
 STREET_DENSITY = ("streetLength_per_km2_radius_1km", "streetLength_per_km2_radius_3km", "nNodes_per_km2_radius_1km", "nNodes_per_km2_radius_3km")
 STREET_CENTRALITY = ("streetBetweenness1km", "streetBetweenness3km", "streetBetweenness10km", "streetHarmonicCloseness1km", "streetHarmonicCloseness3km")
 
@@ -402,7 +402,7 @@ COLUMN_SELECT_JS = r"""
   var PARTY_RE = /^(.*elec_(?:national|state|municipal)_\d{4}[A-Za-z]*)_party_(.+?)_(votes|share)$/, majorCache = new WeakMap();
   function majorParties(d) {
     if (majorCache.has(d)) return majorCache.get(d);
-    var groups = {}, w = d.population, F = (d.__facts && d.__facts.sum) || {};   // the totals of the columns that are files of their own (studytools.lazy_stats)
+    var groups = {}, w = d.population, F = (d.__facts && d.__facts.sum) || {};   // the totals of the columns that are files of their own
     Object.keys(d).forEach(function(c) {
       var m = PARTY_RE.exec(c); if (!m || (F[c] == null && !Array.isArray(d[c]))) return;
       var a = F[c] == null ? d[c] : [], t = F[c] || 0;

@@ -141,7 +141,7 @@ class ScoreParams:
     speed_curve: Curve = DEFAULT_CURVE
     walk_curve: Curve = DEFAULT_CURVE
     #: optional last step on a cell's value v (0 to 1): ``{"kind": "log1p", "eps": e, "ref": r}`` shows min(1, log(1 + v / e) / r) instead of v
-    #: (the score of the city science fits: the log of the best value, scaled so that the 95th percentile of the cells is 1). Applied by the
+    #: (the log of the best value, scaled so that the 95th percentile of the cells is 1). Applied by the
     #: browser's score.js; the numpy and C functions here ignore it (their cell values are v).
     out_transform: Optional[dict] = None
     #: True: a stop score and the shown cell value stop at 1 (the literature score). False: they may exceed 1 (the fitted score, where a service faster

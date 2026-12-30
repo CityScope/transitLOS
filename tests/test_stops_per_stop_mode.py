@@ -4,7 +4,7 @@ mode, or the whole parent station's aggregated mode.
 
 This matters because `map/build.py`'s stop markers are supposed to show
 "the mode icon of the BEST mode served by that SPECIFIC stop_id" per
-`CS_transitLOS/code/pipeline.py`'s `stops["mode_category"] = stops["route_type"].apply(...)`,
+a caller's `stops["mode_category"] = stops["route_type"].apply(...)`,
 computed directly off each row's `route_type` -- so the real question is
 whether that per-row `route_type` genuinely differs between two stop_ids
 in the same parent_station when they serve genuinely different modes.

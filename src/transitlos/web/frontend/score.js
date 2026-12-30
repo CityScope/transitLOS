@@ -75,7 +75,7 @@
       ot: p.out_transform && p.out_transform.kind === 'log1p' ? { eps: p.out_transform.eps, ref: p.out_transform.ref } : null,
     };
   }
-  /* the optional last step on a cell value v (0-1): params.out_transform {kind:'log1p', eps, ref} shows min(1, log(1 + v/eps)/ref) (the city science score), which never passes 1 even where the stop scores do (a speed score above 1) */
+  /* the optional last step on a cell value v (0-1): params.out_transform {kind:'log1p', eps, ref} shows min(1, log(1 + v/eps)/ref), which never passes 1 even where the stop scores do (a speed score above 1) */
   function outValue(S, v) {
     if (!S.ot) return v;
     const r = Math.log1p(v / S.ot.eps) / S.ot.ref;

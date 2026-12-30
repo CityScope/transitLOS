@@ -256,8 +256,8 @@ function __populateAllSecondaryScenarioSelects() {
   __populatePlaceSelects();
 }
 
-// This map's own place key, derived purely from its URL -- every CS city
-// lives at `CS_transitLOS/<key>/map.html`, so the last non-empty path
+// This map's own place key, derived purely from its URL -- every city
+// lives at `<root>/<key>/map.html`, so the last non-empty path
 // segment before the filename is `<key>`. No Python-side plumbing needed:
 // the alternative (threading a new `place_key` argument through
 // `build_city_map` -> `_inject_maplibre_stats_panel_into_saved_html` ->
@@ -324,18 +324,13 @@ function __populatePlaceSelects() {
 window.__populateAllSecondaryScenarioSelects = __populateAllSecondaryScenarioSelects;
 
 // --- Place rank tab: population-weighted median level_of_service across every
-// CS_transitLOS city, read from each city's OWN `results/summary.json`
-// (written by `code.pipeline.write_city_summary` in CS_transitLOS/code/).
-// This map.html is a standalone static file with no shared JS module
-// system, so the manifest below is a plain copy of the CS city key list
-// (kept in sync with CS_transitLOS/code/combined_map.py's CITY_MANIFEST
-// by hand -- there is no cross-file import to share it through). It
-// deliberately does NOT include `boston_city`
-// (TransitLOSStudies/boston_city/), which is a separate standalone test
-// study OUTSIDE CS_transitLOS/, not a "CS city".
+// city of the manifest, read from each city's own `results/summary.json`
+// (written by the caller's pipeline). This map.html is a standalone static
+// file with no shared JS module system, so the manifest below is a plain
+// copy of the city key list.
 //
-// Every CS city lives as a sibling directory under CS_transitLOS/, so from
-// ANY city's own `map.html` (itself at `CS_transitLOS/<key>/map.html`),
+// Every city lives as a sibling directory under one root, so from
+// ANY city's own `map.html` (itself at `<root>/<key>/map.html`),
 // `../<key>/results/summary.json` resolves correctly for every city in the
 // manifest INCLUDING the current one (`../<own_key>/...` walks back up to
 // the shared parent and into the same directory) -- one uniform path

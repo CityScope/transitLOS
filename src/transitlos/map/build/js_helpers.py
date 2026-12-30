@@ -480,7 +480,7 @@ def _stats_panel_helper_js() -> str:
     axis ticks and popup values) -- a page that embeds `_stats_panel_html`/
     `_stats_panel_js` WITHOUT also including those other scripts (MapLibre's
     own page, via `_inject_maplibre_stats_panel_into_saved_html`; or
-    `CS_transitLOS/code/combined_map.py`, which has none of this module's
+    a caller's combined-map page, which has none of this module's
     other injected scripts at all) needs this block too, or the stats panel
     throws "X is not defined" partway through rendering a tab (found live
     via headless-browser console errors, both when porting to MapLibre and

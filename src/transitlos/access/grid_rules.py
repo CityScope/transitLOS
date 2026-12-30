@@ -1,5 +1,5 @@
-"""The h3 grid and population rules shared by the studies (city science network, US, Spain). Each study holds its own `GridRules`
-instance (city: `StudyParams.grid`; US / Spain: `code/study_params.py` `GRID`) so every value can be changed per study.
+"""The h3 grid and population rules shared by the studies. Each study holds its own `GridRules`
+instance so every value can be changed per study.
 
 Grid
     A cell of the finest resolution exists when its centre is within `street_max_dist_m` of a street (scored or not; the street need not

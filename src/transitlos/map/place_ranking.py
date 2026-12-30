@@ -1,4 +1,4 @@
-"""The Ranking tab of the city science maps: one row per place and area, in the same table the US and Spain maps use (`ranking_tab`).
+"""The Ranking tab of the city maps: one row per place and area, in the same table the country maps use (`ranking_tab`).
 
 `build_place_ranking(out_dir, places, root)` reads, for every place, `<place>/results/stats_data.json` (the cells of its analysis areas), `modal_split.json` (the published transit
 share), `network_costs.json` (offer and costs of the network, and of the user's own scenario when one was saved with edits) and `<place>/scoring/share_link.json` (the four factors

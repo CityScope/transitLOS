@@ -1,7 +1,7 @@
 """The score of every cell of a pack under one scoring, in Python: the same numbers as the page's own code (``frontend/score.js``, ``bake_los.js``).
 
 A cell's value is the best, over its stations and their profiles, of the stop score times the share kept after walking to the station; the optional output
-transform (the city science score) is applied last, and the result is on the 0 to 100 scale.
+transform is applied last, and the result is on the 0 to 100 scale.
 """
 from __future__ import annotations
 

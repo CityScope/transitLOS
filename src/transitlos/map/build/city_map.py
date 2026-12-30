@@ -295,7 +295,7 @@ def _choose_fields(circle_fields: Optional[List[str]], finest: gpd.GeoDataFrame,
     # 2026-09-07 (live report, Beersheba): `circleFieldSelect` vs.
     # `distMainSelect`, and `opacitySelect` vs. `regFieldSelect`, each built
     # their own field list from scratch -- close but not identical, since
-    # e.g. CS_transitLOS's `_apply_map_field_policy` used to patch
+    # e.g. a caller's field policy used to patch
     # `_stats_count_fields` alone to sneak `population` back in for the
     # distribution tab without doing the same for `circle_fields`, and
     # `opacity_fields` applied an extra census-polygon-presence filter (see
@@ -305,7 +305,7 @@ def _choose_fields(circle_fields: Optional[List[str]], finest: gpd.GeoDataFrame,
     _all_candidates = _drop_identical_fields(_all_candidates, finest)
     _canonical_count_fields = absolute_fields(_all_candidates)
     _canonical_share_fields = relative_fields(_all_candidates)
-    # The WorldPop-vs-census differences (city science maps) are selectable in EVERY column selector: circle size, opacity,
+    # The WorldPop-vs-census differences (city maps) are selectable in EVERY column selector: circle size, opacity,
     # regression / census / distribution, place-rank weight.
     _wp_diff = [c for c in _WORLDPOP_DIFF_FIELDS if c in finest.columns and finest[c].notna().any()]
     _canonical_count_fields = list(_canonical_count_fields) + [c for c in _wp_diff if c not in _canonical_count_fields]
@@ -443,7 +443,7 @@ def _level_helpers(external_tile_writers: Optional[Dict[tuple, Any]], score_col:
         # docstring. The popup's fixed header row always needs a real
         # population figure to sit next to `pop_density`; without this, a
         # study that excludes `population` from the four dropdown selectors
-        # (CS_transitLOS's `_apply_map_field_policy`) also silently drops it
+        # (a caller's field policy) also silently drops it
         # from every tile, leaving `pop_density` real but `population` null
         # in every popup.
         for cand in _POPULATION_COLUMN_CANDIDATES:
@@ -640,17 +640,16 @@ def build_city_map(
         empty_cells: Hexagons without people to draw (:mod:`transitlos.map.empty_cells`).
         enable_place_comparison: Whether the stats panel's "Place rank" tab
             (cross-city, population-weighted median level_of_service, ranked
-            across the `CS_transitLOS` multi-city roster -- see
+            across the multi-city roster -- see
             `CS_PLACE_MANIFEST` in `_stats_panel_js`) is shown at all.
             Defaults to False: it only makes sense for a map that is
             genuinely one of that roster's cities, where the sibling
             `../<city>/results/summary.json` fetches it performs actually
-            resolve. A standalone study map outside `CS_transitLOS/` (e.g.
-            `TransitLOSStudies/boston_city`) isn't in the manifest, so
+            resolve. A standalone map isn't in the manifest, so
             leaving this on there just fires a batch of always-404 fetches
             on open with no way for the tab to ever populate -- pass True
             only from a caller that knows this map lives at
-            `CS_transitLOS/<city>/map.html`. When False, the tab (and its
+            `<root>/<city>/map.html`. When False, the tab (and its
             button) don't render at all; "Distribution" becomes the default
             active tab instead. Applies to both renderers.
         use_pmtiles: If True (default), generate and use PMTiles (.pmtiles)

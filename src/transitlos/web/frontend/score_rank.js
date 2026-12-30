@@ -1,4 +1,4 @@
-/* The columns of the city science Ranking tab (the shared tab, ranking/): the offer of the network (veh-km per day, its value, its maintenance or its annual investment, in total or per 1,000 people or per km2)
+/* The columns of the city maps' Ranking tab (the shared tab, ranking/): the offer of the network (veh-km per day, its value, its maintenance or its annual investment, in total or per 1,000 people or per km2)
  * and, when a scenario is chosen, the places as bars with what it adds (window.__rkScenario, drawn by score_donut.js). */
 (function () {
   'use strict';

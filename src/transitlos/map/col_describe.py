@@ -222,6 +222,8 @@ def _derived_or_global(col: str, logical: str, source: str) -> Optional[str]:
     return None
 
 
+#: values that are not counts
+_PUBLISHED = re.compile(r"price|_rent_|index|income\w*(Mean|Median)|(Mean|Median)(Capita|$)|_median_|_mean_|per_|urbanization_smod|level_of_service", re.I)
 _BUFFER = re.compile(r"^(?P<base>.+)_per_km2_buffer_(?P<r>\d+(?:m|km))$")
 
 
@@ -264,6 +266,8 @@ def describe_column(col: str, label: str, source: str = "", logical: Optional[st
         return f"{base}, as published by the source for the area.{src}"
     if last in ("ratio", "index"):
         return f"{base}: ratio/index value for the area as published by the source.{src}"
+    if _PUBLISHED.search(col):
+        return f"{base}, as published by the source for the area.{src}"
     if last == "density":
         return f"{base}: amount per square kilometre of the area.{src}"
     return f"Number of {low} counted in the cell or area (a count: coarser map levels add up the finer cells).{src}"

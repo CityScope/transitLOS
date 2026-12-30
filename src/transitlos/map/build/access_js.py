@@ -35,7 +35,7 @@ def _maplibre_compute_access_js(
       budget); mode/headway/grade-separation are one control each for the
       WHOLE route rather than per-segment.
     - Live recolor targets the `hexagons:h3_{POP_CHUNK_RES}` level only
-      (verified to exist for boston_city, matching the population chunks'
+      (matching the population chunks'
       own resolution exactly -- so no h3-parent rollup is needed, unlike
       Folium's per-feature `_h3_override_lookup_js`). Coarser hex
       resolutions and the census/circle levels are NOT live-recolored by

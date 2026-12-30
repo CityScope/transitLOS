@@ -286,9 +286,8 @@ def _stats_panel_html(
         f'<option value="{p["key"]}">{p["label"]}</option>' for p in (place_manifest or [])
     )
     # Item 1 fix (user feedback, 2026-08-19): city-rank cross-city comparison
-    # only makes sense for maps built as part of the CS_transitLOS multi-city
-    # roster -- standalone study maps (e.g. TransitLOSStudies/boston_city)
-    # aren't in `CS_PLACE_MANIFEST` and previously still showed the tab as the
+    # only makes sense for maps built as part of a multi-city roster --
+    # standalone maps aren't in `CS_PLACE_MANIFEST` and previously still showed the tab as the
     # default/active one, firing a batch of always-404 cross-city fetches
     # on open. `enable_place_comparison=False` drops the tab (and its button)
     # entirely instead of rendering a tab that can never populate. The first
@@ -320,17 +319,8 @@ def _stats_panel_html(
     return state_script() + _template("stats_panel_html.css.html", [other_tab_btns, metadata_tab_btn, 'none' if default_tab != 'distribution' else 'block', _main_controls_html("dist"), field_label('level_of_service'), main_options, _compare_with_control_html("dist", secondary_scenario_options, True, overlay_options, has_multi_area, enable_place_comparison, place_options), _main_controls_html("pot"), reg_options, 'none' if default_tab != 'correlation' else 'block', _main_controls_html("cor"), _compare_with_control_html("cor", secondary_scenario_options, False, "", has_multi_area, enable_place_comparison, place_options), field_label('level_of_service'), _metadata_tab_html(metadata_rows) if metadata_rows is not None else ""])
 
 
-# Fallback CS_transitLOS place roster for the Place-rank tab, used only when
-# a caller doesn't pass its own `place_manifest` -- i.e. every EXISTING
-# per-city `build_city_map` call site (`CS_transitLOS/code/pipeline.py`),
-# none of which know the full CS_transitLOS roster themselves. Kept here
-# (rather than importing `CS_transitLOS/code/combined_map.py`'s
-# `CITY_MANIFEST`, an outside project this package has no dependency on) as
-# a hand-maintained mirror -- see the historical comment this replaced,
-# still true of this fallback: kept in sync by hand, no cross-file import.
-# `combined_map.py` itself, which DOES know its own real, live roster (from
-# `_available_cities()`), passes `place_manifest` explicitly and never
-# touches this fallback at all.
+# Fallback place roster for the Place-rank tab, used only when a caller
+# doesn't pass its own `place_manifest`.
 _DEFAULT_CS_PLACE_MANIFEST: List[Dict[str, str]] = [
     {"key": "andorra", "label": "Andorra"},
     {"key": "beerseba", "label": "Beer Sheva"},
@@ -360,8 +350,7 @@ def _stats_panel_js(
     `place_rank_fetch_prefix` mirrors `_stats_panel_html`'s
     params of the same name -- see that function's docstring. The fetch
     prefix defaults to `"../"` (a per-city `map.html`'s own path back up to
-    its `CS_transitLOS/` siblings); `combined_map.py` -- itself living AT
-    `CS_transitLOS/`, one level up from where a per-city map.html sits --
+    its sibling folders); a combined map at their parent folder
     passes `""` so the exact same `fetch('<prefix>' + key + '/results/...')`
     call resolves correctly from its own document location too.
     """
@@ -456,8 +445,8 @@ def _stats_panel_block(
     # Item 1 (user feedback, 2026-08-19): the "Compare with" popover's area
     # (city core / metro) sub-dimension is only offered when this map
     # genuinely differentiates between them -- i.e. `stats_by_area` was built
-    # with more than one key (boston_city passes `{"metro": ..., "core": ...}`,
-    # so it gets the dimension; a single-area map wouldn't).
+    # with more than one key (such as `{"metro": ..., "core": ...}`);
+    # a single-area map has no such dimension.
     has_multi_area = len(stats_by_area) > 1
     metadata_rows = _column_metadata_rows(
         finest, share_source_map=share_source_map,
@@ -513,7 +502,7 @@ def _inject_maplibre_stats_panel_into_saved_html(
         stats_by_area, is_us, region, enable_place_comparison, share_source_map=share_source_map,
         h3_by_resolution=h3_by_resolution, census_by_level=census_by_level, country=country,
     )
-    if enable_place_comparison:   # the maps of a set of places (the city science maps): the Ranking tab of all of them, the table next to the city folders
+    if enable_place_comparison:   # the maps of a set of places (the city maps): the Ranking tab of all of them, the table next to the city folders
         from ..place_ranking import place_ranking_script
 
         block += place_ranking_script("../ranking")

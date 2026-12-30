@@ -21,7 +21,7 @@ Low density rural (12), very low density rural (11) and water (10) have **no goa
 The goals are **not fitted and not from a standard**; they are a reasoned default, kept the same for every study unless it sets its own.
 
 * The goal of the urban centre is **75**, frequent service close to every home. The other goals step down by 10 points per class (65, 55), to 40 for suburbs and 20 for rural places, where service of any kind is a matter of coverage.
-* The scale is that of the fitted maps: the mean level of service of the territory is its mean transit share / 0.9, so 100 stands for a transit share of 90 % (`transitlos.fit.national`, and `scoring/build_presets.py` of the city science study). A goal is a level of service, not the share the scale stands for at that level: many cores have good service and a lower share.
+* The scale is that of the fitted maps: the mean level of service of the territory is its mean transit share / 0.9, so 100 stands for a transit share of 90 % (`transitlos.fit.national`). A goal is a level of service, not the share the scale stands for at that level: many cores have good service and a lower share.
 * "Investment needed" = the construction cost of the place's network per person-point of level of service, times the person-points that the goals lack (for every cell below its class goal, residents times the shortfall). It uses the all-modes network and the same money and per options as the offer.
 
 ## Scenarios that share these limits

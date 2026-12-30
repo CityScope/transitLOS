@@ -1,4 +1,4 @@
-/* "Scoring" tab of the  maps (US map, city science maps): the normal map (same page, tiles and tabs) whose scoring tab (in place of the map's own
+/* "Scoring" tab of the  maps (country and city maps): the normal map (same page, tiles and tabs) whose scoring tab (in place of the map's own
  * "Scoring funcs") recomputes the level of service in the browser with any scoring variant (fitted presets, or curves edited by hand) and recolours the H3 cells.
  *
  * Data: one folder per area (a US state, a city; transitlos.web.export) under SCORE_CFG.base: station profiles (stop_*.bin), the

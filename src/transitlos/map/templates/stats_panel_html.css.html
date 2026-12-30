@@ -35,12 +35,10 @@
     <!-- "Place rank" is deliberately FIRST (before Distribution too): it's a
          cross-city overview, not a per-area breakdown of THIS city, so it
          reads as the entry point rather than one more per-city tab. See
-         renderPlaceRank/CS_PLACE_MANIFEST below -- it fetches every CS city's
-         `results/summary.json` over HTTP (relative sibling paths under
-         CS_transitLOS/), so it only populates when this map.html is served
-         over http(s), not opened via file://, and only lists CS_transitLOS
-         cities (never TransitLOSStudies/boston_city, which is a separate
-         standalone study outside CS_transitLOS/). -->
+         renderPlaceRank/CS_PLACE_MANIFEST below -- it fetches every city's
+         `results/summary.json` over HTTP (relative sibling paths), so it
+         only populates when this map.html is served over http(s), not
+         opened via file://. -->
     __PY_0__
     __PY_1__
   </div>
@@ -68,7 +66,7 @@
            one the main panel (`window.__statsArea`) is currently showing.
          - place (`{prefix}ComparePlaceSelect`): only shown when this map
            was built with `enable_place_comparison=True` (multi-place rosters
-           like CS_transitLOS -- off for single-place maps like boston_city).
+           -- off for single-place maps).
            Fetches that other place's `results/stats_data.json` (same
            relative-sibling-path pattern as the Place-rank tab's fetch) and
            uses it as the secondary series' data source instead of a scenario.

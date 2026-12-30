@@ -43,6 +43,7 @@ _DERIVED: Dict[str, Tuple[str, ...]] = {
     **{n: _WORKPLACES for n in ("workplaces", "workplaces_density", "workplaces_total")},
     **{n: _POPULATION_AND_WORKPLACES for n in ("pop_workplaces_total", "pop_workplaces_density", "populationAndWorkplaces", "workplaces_share", "workplaces_and_population_density",
                                                "pop_workplaces_total", "pop_workplaces_density")},
+    "acs_worker_rate": ("acs5_workers", "acs5_population"), "white_share": ("dhc_whitePopulation",), "black_share": ("dhc_blackPopulation",),
     "pop_density": ("population",), "population_density": ("population",),
     "municipality_population": ("population",), "metro_population": ("population",), "functional_area_population": ("population",),
     "population_overestimation_vs_census": ("census_residents", "worldpop_residents"),
@@ -63,6 +64,8 @@ _ALIASES: Dict[str, Tuple[str, ...]] = {
     "motorizedCommuters": ("carCommuters", "motorcycleCommuters"),
     "christianPopulation": ("destatis_populationRomanCatholic", "inegi_populationCatholic", "statcan_religionNoReligionAndSecularPerspectives"),
     "muslimPopulation": ("statcan_religionNoReligionAndSecularPerspectives",), "noReligionPopulation": ("inegi_populationNoReligion", "statcan_religionNoReligionAndSecularPerspectives"), "employedResidents": ("ba_pendler_residentWorkers",),
+    "workingAgePopulation": ("acs5_population16plus", "eustat_population16plus", "inegi_population15plus", "moi_population15plus", "statcan_age15To64Years"),
+    "educationUniversePopulation": ("acs5_population25plus", "inegi_population15plus", "moi_population15plus", "eustat_population10plus", "ine_cl_population0to5"),
     "casen_poverty_rate": ("casen_cl_povertyRate",), "casen_poverty_rate_multidimensional": ("casen_cl_povertyRateMultidimensional",),
     "minorityEthnicityPopulation": ("moi_ethnoculturalMinority", "ethnoculturalMinority"), "minority_ethnicity_share": ("minorityEthnicityPopulation", "moi_ethnoculturalMinority", "ethnoculturalMinority"),
     "majorityEthnicityPopulation": ("minorityEthnicityPopulation",),
@@ -169,7 +172,7 @@ class Origins:
         if col in _ALIASES:
             return next((o for o in (self.get(p) for p in _ALIASES[col] if p in self.columns) if o), None)
         if col.startswith("dwellings_built_"):
-            return self._combine(_year_band_columns(self.columns))
+            return self._combine(_year_band_columns(self.columns) or [c for c in self.columns if c.endswith("_dwellings_built_universe")])
         if col in self.ratios:
             return self._combine(self.ratios[col])
         if _DERIVED.get(col) is _WORKPLACES:

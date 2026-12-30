@@ -1,4 +1,4 @@
-"""The Ranking tab's table for the city science places: one row per place and area, the published and the predicted transit share, the offer, the investment inputs."""
+"""The Ranking tab's table for the city places: one row per place and area, the published and the predicted transit share, the offer, the investment inputs."""
 import gzip
 import json
 

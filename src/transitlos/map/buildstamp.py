@@ -100,9 +100,10 @@ DARK_JS = r"""(function(){
    +'#mapDarkBtn.navbtn{display:block;border:0;border-top:1px solid #ddd;border-radius:0;background:transparent;width:29px;height:29px;margin:0;padding:0;font-size:15px;line-height:29px;text-align:center;cursor:pointer;}#mapDarkBtn.navbtn:hover{background:rgba(0,0,0,.05);}'
    +'#mapDarkBtn.pill{border:none;background:transparent;font-size:13px;line-height:1;height:auto;padding:0 0 0 8px;margin:0 0 0 8px;border-left:1px solid #ddd;border-radius:0;opacity:.75;}#mapDarkBtn.pill:hover{opacity:1;}'
    +'html.mapdark #citySelectorBar,html.mapdark #cityDropdown{background:#23272e;color:#e8e8e8;}html.mapdark #cityDropdown .opt{border-color:#3a3f48;}html.mapdark #cityDropdown .opt:hover,html.mapdark #cityDropdown .opt.active{background:#2f3540;}'
-   +'#statsButton,#downloadButton{bottom:12px !important;}#statsPanel{bottom:58px !important;}#downloadPanel{bottom:12px !important;}'
+   +'#statsButton,#downloadButton{bottom:20px !important;}#statsPanel{bottom:72px !important;}#downloadPanel{bottom:20px !important;}'
+   +'html:not(.ptlos-mobile) #statsButton#statsButton,html:not(.ptlos-mobile) #statsPanel#statsPanel{margin-left:10px;}html.ptlos-mobile #statsButton{left:16px !important;bottom:calc(16px + env(safe-area-inset-bottom)) !important;}'
    // the button bar: one row at the bottom, beside the statistics button; the windows open above it (a phone keeps its own place)
-   +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left{top:auto !important;bottom:12px !important;left:calc(var(--corner-left,10px) + 52px) !important;margin:0 !important;z-index:999 !important;}'
+   +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left{top:auto !important;bottom:20px !important;left:calc(var(--corner-left,10px) + 64px) !important;margin:0 !important;z-index:999 !important;}'
    +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl{margin:0 !important;}html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl-group{display:flex !important;flex-direction:row;height:42px;}'
    +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl-group button{width:36px !important;height:42px !important;border-top:0 !important;}html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl-group button+button{border-left:1px solid #ddd !important;}'
    +'@media (max-width:1150px){html:not(.ptlos-mobile) #top-center-bar#top-center-bar{left:10px !important;transform:none !important;}}'
@@ -191,7 +192,7 @@ DARK_JS = r"""(function(){
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();"""
 
-STAMP_VER = 'data-stamp="27"'
+STAMP_VER = 'data-stamp="28"'
 
 
 def build_id(html: str) -> str:
@@ -381,7 +382,7 @@ def externalize_stats(html: str, page_path: Union[str, Path]) -> str:
 
 
 def add_languages(html: str, page: Union[str, Path]) -> str:
-    """Gives a page the languages of the maps (once, in their current version): inlines ``web/frontend/i18n.js`` (language dropdown next to the 3D button; browser language, else English) and writes the dictionaries next to the page (``<page dir>/i18n/<lang>.json``, see ``translations``). A page that already loads ``js/i18n.js`` itself (the city-science pages) is left as it is."""
+    """Gives a page the languages of the maps (once, in their current version): inlines ``web/frontend/i18n.js`` (language dropdown next to the 3D button; browser language, else English) and writes the dictionaries next to the page (``<page dir>/i18n/<lang>.json``, see ``translations``). A page that already loads ``js/i18n.js`` itself (such a page) is left as it is."""
     if "js/i18n.js" in html or "</body>" not in html:
         return html
     a = html.find('<script id="i18nBoot">')
@@ -406,7 +407,7 @@ def one_phone_layout(html: str) -> str:
 
 
 def add_mobile(html: str) -> str:
-    """Gives a page the phone layout (once): a viewport tag when missing and ``web/frontend/mobile.js`` inlined (it acts only on small touch screens). A page that already loads ``js/mobile.js`` (the city-science pages) is left as it is."""
+    """Gives a page the phone layout (once): a viewport tag when missing and ``web/frontend/mobile.js`` inlined (it acts only on small touch screens). A page that already loads ``js/mobile.js`` (such a page) is left as it is."""
     if "js/mobile.js" in html or 'id="mobileBoot"' in html or "</body>" not in html:
         return html
     from transitlos.web.export import script_text

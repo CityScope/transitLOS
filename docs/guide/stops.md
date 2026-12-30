@@ -12,4 +12,4 @@ Computed by `Feed.get_window_distances` of pyGTFSHandler.
 
 ## Cache
 
-Nothing is written to the current folder. Pass `cache_dir=` to keep street networks, or set the root shared by all the packages: `geohierarchy.set_cache_root(path)` or `PTLOS_CACHE_DIR` (default: a temporary folder).
+Nothing is written to the current folder. Pass `cache_dir=` to keep street networks, or set the root of `geohierarchy`: `geohierarchy.set_cache_root(path)` or `GEOHIERARCHY_CACHE_ROOT` (default: a temporary folder).

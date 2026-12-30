@@ -298,7 +298,7 @@
       inScope = inScope.filter(function(r) { return r[key] != null && (r.w_population || 0) >= minPop && (maxPop == null || (r.w_population || 0) <= maxPop); }).sort(byScore);
       rankIt(inScope, '__rkf');
       if (sortUp) inScope.reverse();   // the ranks stay: turned round, the list starts with the last one
-      window.__rkLast = {level: level, rankBy: rankBy, weight: weight, method: method, values: {}, text: {}, known: rows.map(function(r) { return r.id; })};   // what the list ranks by, per row id: the pages that colour their own map by it (the overview of the city science maps) read it
+      window.__rkLast = {level: level, rankBy: rankBy, weight: weight, method: method, values: {}, text: {}, known: rows.map(function(r) { return r.id; })};   // what the list ranks by, per row id: the pages that colour their own map by it (an overview map of several places) read it
       inScope.forEach(function(r) { if (r.id != null) { window.__rkLast.values[r.id] = r[key]; window.__rkLast.text[r.id] = sc(r); } });
       if (window.__onRankRendered) { try { window.__onRankRendered(); } catch (e) {} }   // position among the rows shown (all active filters: scope, population range); __rk0 stays the rank without any filter
       var nAll = rows.filter(function(r) { return r[key] != null; }).length;

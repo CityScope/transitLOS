@@ -64,8 +64,8 @@ def _inject_maplibre_topbar_into_saved_html(path: str, enable_place_comparison: 
         "Compare with place" selects on) -- given the `.comparePlaceSelect`
         class so the stats panel's own `__populatePlaceSelects()` (see
         `_stats_panel_js`) fills it from `CS_PLACE_MANIFEST` for free, no
-        separate roster/JS needed. Correctly absent for boston_city, which
-        was built with `enable_place_comparison=False`.
+        separate roster/JS needed. Correctly absent for a map
+        built with `enable_place_comparison=False`.
       - scenario selector: drives `window.__editor.state.scenarios` /
         `window.__editor.loadScenario(name)` (`_maplibre_compute_access_js`,
         exposed on `window.__editor` above) -- the SAME model the

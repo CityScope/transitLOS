@@ -169,7 +169,7 @@ def _control_panel_js(
 
 
 _AREA_LABELS_4 = {"metro": "UN metro area", "core": "UN urban core", "official": "Region", "municipality": "Municipality"}
-_ACTIVE_AREAS: List[str] = ["metro", "core"]   # set by build_city_map from `stats_by_area`; four analysis areas for the city-science cities
+_ACTIVE_AREAS: List[str] = ["metro", "core"]   # set by build_city_map from `stats_by_area`; four analysis areas for the city maps
 
 
 def _dl_scope_html() -> str:

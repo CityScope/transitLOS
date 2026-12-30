@@ -6,11 +6,8 @@
 |---|---|
 | transit service, stations per cell, scores, fits, scenarios, costs, statistics, map pages, country maps | feed reading (pyGTFSHandler), street routing (UrbanAccessAnalyzer), census loaders (pyCensus), generic maps (fancymaps), resampling (geohierarchy), code for one study or place |
 
-```
-geohierarchy < pygeofeatures | fancymaps < pyCensus | pyGTFSHandler < UrbanAccessAnalyzer < transitLOS < TransitLOSStudies
-```
-* Never import upward or sideways.
-* Shared code goes in the lowest layer that needs it; search the lower layers before writing it.
+* On top of its dependencies in `pyproject.toml`; its code and docs name no study.
+* Search the dependencies before writing a function: shared code goes in the lowest package that needs it.
 * Check `pyproject.toml` before adding a dependency.
 
 ## 2. Structure
