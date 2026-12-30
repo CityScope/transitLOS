@@ -75,23 +75,23 @@ def density_within_multi(cells: np.ndarray, values: np.ndarray, radii: Sequence[
     return [s[:, 0] / s[:, 1] for s in sums]
 
 
-#: residents plus jobs per km2 within each radius, where a map has jobs: preferred to the residents alone by the potential, the correlations and the share models
-POP_JOBS = "pop_jobs_total"
-POP_JOBS_COLUMNS = tuple(buffer_column(POP_JOBS, r) for r in RADII_M)
+#: residents plus workplaces per km2 within each radius, where a map has workplaces: preferred to the residents alone by the potential, the correlations and the share models
+POP_WORKPLACES = "pop_workplaces_total"
+POP_WORKPLACES_COLUMNS = tuple(buffer_column(POP_WORKPLACES, r) for r in RADII_M)
 
 
-def add_pop_jobs_densities(df: pd.DataFrame, cell_col: str = "h3_cell", col: str = POP_JOBS) -> pd.DataFrame:
-    """`df` with :data:`POP_JOBS_COLUMNS` (residents plus jobs per km2 within every radius), from its count column ``col``; unchanged without it.
+def add_pop_workplaces_densities(df: pd.DataFrame, cell_col: str = "h3_cell", col: str = POP_WORKPLACES) -> pd.DataFrame:
+    """`df` with :data:`POP_WORKPLACES_COLUMNS` (residents plus workplaces per km2 within every radius), from its count column ``col``; unchanged without it.
 
     Args:
         df: Table of cells.
         cell_col: H3 id column.
-        col: Residents plus jobs of every cell.
+        col: Residents plus workplaces of every cell.
     """
     if df is None or len(df) == 0 or cell_col not in df.columns or col not in df.columns:
         return df
     v = density_within_multi(df[cell_col].astype(str).to_numpy(), df[col].to_numpy(dtype=float), RADII_M)
-    return df.assign(**dict(zip(POP_JOBS_COLUMNS, v)))
+    return df.assign(**dict(zip(POP_WORKPLACES_COLUMNS, v)))
 
 
 def add_densities(df: pd.DataFrame, cell_col: str = "h3", pop_col: str = "population") -> pd.DataFrame:

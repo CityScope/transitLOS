@@ -152,23 +152,28 @@ def _take(page: str, name: str, out: Path, key: str) -> str:
 
 def externalise(page: str, city_dir: Path) -> str:
     """The page with the route and stop data loaded from ``data/`` (unchanged when it has none of them)."""
-    if "var routesFC = " not in page or "var stopsData = " not in page:
+    if "var stopsData = " not in page:
         return page
-    r0 = page.find("var routesFC = ")
-    start = page.rfind("(function() {\n  if (!map) return;", 0, r0)
-    s1 = page.find("var stopsData = ")
-    end = page.find("\n})();", s1)
-    if start < 0 or end < 0:
+    opening = "(function() {\n  if (!map) return;"
+    names = [n for n in ("routesFC", "stopsData") if f"var {n} = " in page]   # no routes: no line has a shape
+
+    def wrapper(text: str) -> tuple:
+        """Start and end of the function that uses the data."""
+        return text.rfind(opening, 0, text.find(f"var {names[0]} = ")), text.find("\n})();", text.find("var stopsData = "))
+
+    if min(wrapper(page)) < 0:
         return page
     data = city_dir / "data"
     data.mkdir(exist_ok=True)
-    page = _take(page, "routesFC", data / "routes.json", "routes")
+    (data / "routes.json").write_text('{"type":"FeatureCollection","features":[]}', encoding="utf-8")
+    (data / "routes_lines.json").write_text("[]", encoding="utf-8")
+    if "routesFC" in names:
+        page = _take(page, "routesFC", data / "routes.json", "routes")
     page = _take(page, "stopsData", data / "stops.json", "stops")
     sf = data / "stops.json"
     sf.write_text(json.dumps(pack_stops(json.loads(sf.read_text(encoding="utf-8"))), separators=(",", ":")), encoding="utf-8")
-    start = page.rfind("(function() {\n  if (!map) return;", 0, page.find("var routesFC = "))
-    end = page.find("\n})();", page.find("var stopsData = "))
-    page = page[:start] + "window.__transitReady.then(function() {\n  if (!map) return;" + page[start + len("(function() {\n  if (!map) return;"):end] + "\n});" + page[end + len("\n})();"):]
+    start, end = wrapper(page)
+    page = page[:start] + "window.__transitReady.then(function() {\n  if (!map) return;" + page[start + len(opening):end] + "\n});" + page[end + len("\n})();"):]
     split_routes(data)
     first = page.find('<script src="https://unpkg.com/maplibre')
     return page[:first] + LOADER + page[first:]

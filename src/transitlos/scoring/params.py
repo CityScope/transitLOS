@@ -147,6 +147,8 @@ class ScoreParams:
     #: True: a stop score and the shown cell value stop at 1 (the literature score). False: they may exceed 1 (the fitted score, where a service faster
     #: than the reference scores above it)
     cap: bool = True
+    #: the most a stop is worth before the walk, whatever its mode and speed; None: no such limit
+    stop_top: Optional[float] = None
     #: optional named parameters of the three curves (``curve_specs.py``): when set the curves are these (`prepared`), the map's Custom score edits them
     curve_specs: Optional[dict] = None
 
@@ -277,6 +279,8 @@ def stop_score(mode: object, h: object, v: object, p: ScoreParams = DEFAULT) -> 
         core = np.ones_like(f) if wms == 0 else (m ** p.w_mode * s ** p.w_speed) ** (1.0 / wms)
         out = core * f ** p.w_headway
         out = np.minimum(1.0, out) if p.cap else out
+    if p.stop_top is not None:
+        out = np.minimum(p.stop_top, out)
     return np.where(zero, 0.0, out)
 
 

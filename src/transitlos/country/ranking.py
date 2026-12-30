@@ -94,8 +94,10 @@ def add_shares(spec: CountrySpec, chunks: Path, cells: pd.DataFrame, missing: se
     for level, rows in table["levels"].items():
         if level not in key:
             continue
-        with gzip.open(Path(chunks) / "ranking_cols" / level / f"{i}.json.gz", "rt") as fh:
-            pred = json.load(fh)
+        f_level, pred = Path(chunks) / "ranking_cols" / level / f"{i}.json.gz", [None] * len(rows)
+        if f_level.is_file():      # a level with a single area has none
+            with gzip.open(f_level, "rt") as fh:
+                pred = json.load(fh)
         real = observed(cells, key[level])
         part = lost.groupby(key[level]).sum() / cells["pop"].groupby(key[level]).sum()
         marked = set(part.index[part >= PART])

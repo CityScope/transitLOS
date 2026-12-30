@@ -10,6 +10,7 @@ from typing import Mapping, Optional
 
 import numpy as np
 
+from . import buildings
 from .packs import MARKER_COLUMNS
 from .spec import CountrySpec
 
@@ -18,9 +19,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import Union
 
-MODULES = ("i18n.js", "mobile.js", "panel.js", "unareas.js", "statsui.js", "cliptext.js", "mapcards.js")   # in this order at the end of the page
+MODULES = ("i18n.js", "mobile.js", "panel.js", "statsui.js", "cliptext.js", "mapcards.js", "opfill.js")   # in this order at the end of the page
 TABLE = ("score_donut.js", "nation_r2.js")   # written by :func:`r2_table`
-SCORING = ("modesplit.js", "score.js", "sample_db.js", "sdb_scoring.js", "score_config.js", "corlive.js", "national_scoring.js", "national_share.js", "national_share_view.js", "dotcard.js", "share_response.js", "share_curves.js", "score_money.js", "score_rank.js", "score_scn_cfg.js", "national_grid.js", "national_scenarios.js")   # the baked scorings and Custom, from the national sample
+SCORING = ("modesplit.js", "score.js", "sample_db.js", "sdb_scoring.js", "score_config.js", "corlive.js", "national_scoring.js", "national_share.js", "national_share_view.js", "dotcard.js", "share_response.js", "share_curves.js", "score_money.js", "score_rank.js", "score_scn_cfg.js", "national_grid.js", "scenarios_tab.js", "national_scenarios.js")   # the baked scorings and Custom, from the national sample
 EDITOR = ("edit.js", "score_costs.js", "national_edit.js", "score_edit_ui.js", "score_edit.js", "potcells.js", "potflags.js")   # the map editor and the potential markers under every scoring
 MIN_UNITS = 10
 CSS = "<style id='nationDesign'>.ptlos-mobile #routeEditToggleBtn{top:92px !important;left:8px !important}.ptlos-mobile #route-toolbar{top:136px !important;left:8px !important}.ptlos-mobile .maplibregl-ctrl-top-left{left:44px !important}html.ptlos-mobile{--tl-left:0px !important}</style>"
@@ -35,7 +36,7 @@ JS = """(function () {
 """
 
 
-def config(spec: CountrySpec, columns: Optional[Mapping[str, str]] = None, built: str = "Literature", points: bool = False) -> dict:
+def config(spec: CountrySpec, columns: Optional[Mapping[str, str]] = None, built: str = "Literature", points: bool = False, share_year: str = "") -> dict:
     """What the scripts need to know about the country (``window.NATION_CFG``).
 
     Args:
@@ -43,11 +44,12 @@ def config(spec: CountrySpec, columns: Optional[Mapping[str, str]] = None, built
         columns: The column of the tables with every baked scoring, ``{scoring: column}``.
         built: The scoring the development potentials of the tables were made with.
         points: Whether the map has the survey areas of :mod:`.share_points`.
+        share_year: Years of the surveys, as text.
     """
     first, unit, municipality, section = spec.levels
     return {"area": spec.web + "/", "presets": "presets.json", "stats": spec.web + "/stats/", "columns": dict(columns or {"Fit": "level_of_service", "Literature": "level_of_service_literature"}),
             "units": {"state": first, "county": unit, "place": municipality, "district": "district", "section": section, "metro": municipality, "core": section},
-            "editor": {"built": built, "clip": {k: list(v) for k, v in spec.speed_clip.items()}}, "markers": MARKER_COLUMNS, "unAreas": "stats_chunks/un_areas.geojson", "points": points}
+            "editor": {"built": built}, "markers": MARKER_COLUMNS, "points": points, "shareYear": share_year}
 
 
 def dress(page: str, conf: dict, table: bool = True) -> str:
@@ -81,6 +83,7 @@ def write(html_path: Union[str, Path], conf: dict, table: bool = True) -> None:
 
     from ..map import translations
     from ..map.buildstamp import write_stamped
+    from ..web import column_cfg
     from ..web.export import copy_script
 
     path = Path(html_path)
@@ -91,7 +94,11 @@ def write(html_path: Union[str, Path], conf: dict, table: bool = True) -> None:
         if m != "sample_db.js":
             copy_script(m, js)
     translations.write(path.parent / "i18n")
-    write_stamped(path, dress(path.read_text(encoding="utf-8"), conf, table))
+    outlines = {"metro": {**column_cfg.un_outline("stats_chunks/un_areas.geojson", "kind"), "value": "metro", "dashed": "core"}}
+    columns = column_cfg.config(path.parent, cells="stats_chunks/popup9/", outlines=outlines, area_stats="stats_chunks/un_area_stats.json")
+    column_cfg.copy_scripts(js)
+    copy_script("score_3d.js", js)
+    write_stamped(path, buildings.dress(column_cfg.dress(dress(path.read_text(encoding="utf-8"), conf, table), columns), path.parent))
 
 
 def r2(mu: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:

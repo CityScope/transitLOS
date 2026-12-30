@@ -105,3 +105,18 @@ def test_more_transit_needs_people_in_the_cell_itself():
     own = d.copy()
     own[:20] = 50.0                    # nearly empty hexagons beside a dense quarter
     assert not (potential.potential_flags(d, s, fit, own_density=own)[:20] == "more_transit").any()
+
+
+def test_housing_reads_the_own_density_and_transit_that_around():
+    """A sparse cell in a dense, well-served quarter is more housing; a dense one in a sparse, served quarter is not."""
+    rng = np.random.default_rng(5)
+    x = rng.normal(7.5, 1.0, 4000)
+    los = np.clip(10 + 60 / (1 + np.exp(-(x - 7.5) / 0.5)) + rng.normal(0, 4, 4000), 0.1, 100)
+    around, own = np.exp(x), np.exp(x + rng.normal(0, 0.3, 4000))
+    top = np.flatnonzero(x > 8.5)
+    own[top[:20]] /= 20
+    fit = potential.fit_potential(around, los, own_density=own)
+    assert (potential.potential_flags(around, los, fit, own_density=own)[top[:20]] == "more_housing").mean() > 0.9
+    assert not (potential.potential_flags(around, los, potential.fit_potential(around, los))[top[:20]] == "more_housing").any()
+    assert fit["min_density"] == potential.fit_potential(around, los)["min_density"]
+    assert {"ax", "ay"} <= set(potential.curve_points(fit)) and "ax" not in potential.curve_points(potential.fit_potential(around, los))

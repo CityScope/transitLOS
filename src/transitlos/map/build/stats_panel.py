@@ -221,13 +221,13 @@ def _stats_panel_html(
     # 2026-09-25, explicit user request ("I am missing the dotted std lines
     # on the regression graph"): those lines only draw when the x-axis
     # field on screen IS the equity-flag's own density field (`__equityDensityField`
-    # in `_stats_panel_js`'s `renderRegression()`, matching `pop_jobs_density`
+    # in `_stats_panel_js`'s `renderRegression()`, matching `pop_workplaces_density`
     # if present else `pop_density`, matching `code.stats.equity_flag_thresholds`
     # exactly) -- with no `selected` here, the browser just defaulted to
     # whichever field happened to be FIRST in `regression_fields`, which is
     # essentially never the density column, so the lines never showed unless
     # the user manually picked it. Default-select it instead.
-    _equity_density_field = "pop_jobs_density" if "pop_jobs_density" in regression_fields else (
+    _equity_density_field = "pop_workplaces_density" if "pop_workplaces_density" in regression_fields else (
         "pop_density" if "pop_density" in regression_fields else None
     )
     reg_options = "".join(
@@ -250,11 +250,11 @@ def _stats_panel_html(
     # regression/ANOVA "compare with" dropdowns (default "none" == today's
     # fixed level_of_service behavior).
     # Item 3 (verbatim user request): "on distribution by default activate
-    # population and jobs and if not population and jobs activate
-    # population" -- prefer the combined population+jobs count column
-    # (`pop_jobs_total`, only present for cities with a jobs source joined),
+    # population and workplaces and if not population and workplaces activate
+    # population" -- prefer the combined population+workplaces count column
+    # (`pop_workplaces_total`, only present for cities with a workplaces source joined),
     # falling back to plain `population` (always present) when it isn't.
-    _dist_default_field = "pop_jobs_total" if "pop_jobs_total" in count_fields else "population"
+    _dist_default_field = "pop_workplaces_total" if "pop_workplaces_total" in count_fields else "population"
     main_options = "".join(
         f'<option value="{f}"{" selected" if f == _dist_default_field else ""}>{field_label(f)}</option>'
         for f in count_fields
@@ -368,16 +368,16 @@ def _stats_panel_js(
     place_manifest_json = json.dumps(
         place_manifest if place_manifest is not None else _DEFAULT_CS_PLACE_MANIFEST
     )
-    # Item 3 (verbatim user request): "on regression population and jobs
+    # Item 3 (verbatim user request): "on regression population and workplaces
     # density and if not population density" -- prefer the combined
-    # population+jobs density column (`pop_jobs_density`, aliased
-    # `jobs_and_population_density` -- see `_numeric_field_candidates`'s
+    # population+workplaces density column (`pop_workplaces_density`, aliased
+    # `workplaces_and_population_density` -- see `_numeric_field_candidates`'s
     # dedup, which keeps only one of the two names per city), falling back
     # to plain `pop_density`, then whatever regression offers first.
-    if "pop_jobs_density" in regression_fields:
-        default_field = "pop_jobs_density"
-    elif "jobs_and_population_density" in regression_fields:
-        default_field = "jobs_and_population_density"
+    if "pop_workplaces_density" in regression_fields:
+        default_field = "pop_workplaces_density"
+    elif "workplaces_and_population_density" in regression_fields:
+        default_field = "workplaces_and_population_density"
     elif "population_density" in regression_fields:
         default_field = "population_density"
     elif "pop_density" in regression_fields:
@@ -385,7 +385,7 @@ def _stats_panel_js(
     elif "worldpop_population_density" in regression_fields:
         default_field = "worldpop_population_density"
     else:
-        default_field = ""   # no population / jobs / WorldPop column: the client picks the best-R2 column
+        default_field = ""   # no population / workplaces / WorldPop column: the client picks the best-R2 column
     default_tab = "correlation"
     enable_place_comparison_json = json.dumps(enable_place_comparison)
     has_multi_area_json = json.dumps(has_multi_area)

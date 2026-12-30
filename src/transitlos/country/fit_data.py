@@ -50,10 +50,35 @@ def units_of(spec: CountrySpec, code: str, layers: dict) -> Optional[gpd.GeoData
     return o if len(o) else None
 
 
-def unit_tables(spec: CountrySpec, code: str, layers: dict, census: Sequence[str], tmp: str) -> str:
+def station_openings(spec: CountrySpec, pbf: Optional[Path] = None, cache_dir: Optional[Path] = None) -> pl.DataFrame:
+    """Opening dates of the tram and rail stations of the country (:func:`transitlos.fit.survey_year.station_openings`), kept in ``station_openings.parquet`` of the scoring until that is run again."""
+    from ..fit.survey_year import station_openings as dates
+
+    f, stations = spec.scoring / "station_openings.parquet", spec.scoring / "stations.parquet"
+    if not f.is_file() or f.stat().st_mtime < stations.stat().st_mtime:
+        t = pl.read_parquet(stations, columns=["lat", "lon"])
+        dates(t["lat"], t["lon"], np.load(spec.scoring / "profiles.npz")["mode"], pbf=pbf, cache_dir=cache_dir).write_parquet(f)
+    return pl.read_parquet(f)
+
+
+def survey_people(iso3: str, units: gpd.GeoDataFrame, years: np.ndarray, unit: np.ndarray, cells: pl.Series, people: np.ndarray, cache_dir: Optional[Path]) -> np.ndarray:
+    """People of the cells in the buildings that stood in the survey year of their unit (``years`` of the units, 0 unknown; ``unit`` of each cell, -1 none)."""
+    import geopandas as gpd
+    from pygeofeatures.buildings import load_buildings
+
+    from ..fit.survey_year import existing_people
+
+    if not (years > 0).any():
+        return people
+    buildings = load_buildings(iso3, gpd.GeoDataFrame(geometry=units.geometry[years > 0]), cache_dir=cache_dir)
+    return existing_people(cells, people, np.where(unit >= 0, years[unit], 0), buildings)
+
+
+def unit_tables(spec: CountrySpec, code: str, layers: dict, census: Sequence[str], tmp: str, survey_year: bool = True, cache_dir: Optional[Path] = None) -> str:
     """Writes the tables of one unit into ``tmp``; returns a line to log."""
     from geohierarchy.h3_vector import cell_ids
-    from ..access.items import assign_units, items_from_scores, profile_table
+    from ..access.items import assign_units, profile_table
+    from ..fit.survey_year import items_at, survey_years
 
     folder = spec.unit(code)
     table = pl.scan_parquet(folder / "results" / "metro" / "downloads" / "h3_res11.parquet")
@@ -68,8 +93,14 @@ def unit_tables(spec: CountrySpec, code: str, layers: dict, census: Sequence[str
          .join(pl.scan_parquet(folder / "scoring" / "scores_default.parquet").select(pl.col("h3").cast(pl.String), lit=(pl.col("los") / 100).cast(pl.Float32)), on="h3", how="left", maintain_order="left").collect())
     o = units_of(spec, code, layers)
     unit = np.full(len(t), -1) if o is None else assign_units(t["h3"], o)
+    years, openings, today = np.zeros(len(t), int), None, float(t["pop"].sum())
+    if o is not None and survey_year and "survey_date" in o:
+        of_unit = survey_years(o["survey_date"])
+        years = np.where(unit >= 0, of_unit[unit], 0)
+        openings = station_openings(spec)
+        t = t.with_columns(pl.Series("pop", survey_people(spec.iso3, o, of_unit, unit, t["h3"], t["pop"].to_numpy(), cache_dir), dtype=pl.Float32))
     z = np.load(spec.scoring / "profiles.npz")
-    it = items_from_scores(profile_table(z["mode"], z["h"], z["v"]), pl.scan_parquet(folder / "scoring" / "cell_stops.parquet"), t["h3"], spec.speed_clip, WALK_MAX, H_MAX)
+    it = items_at(profile_table(z["mode"], z["h"], z["v"]), openings, pl.scan_parquet(folder / "scoring" / "cell_stops.parquet"), t["h3"], years, speed_clip=spec.speed_clip, max_d=WALK_MAX, max_h=H_MAX)
     it.select("cell", m=pl.col("mode").cast(pl.Int8), h="h", v="v", d="d").write_parquet(f"{tmp}/{code}_options.parquet")
     t.select(pl.Series("id", cell_ids(t["h3"])), pl.lit(code).alias("place"), pl.col("own").fill_null(False), "pop", pl.col("lit").fill_null(0), pl.Series("unit", unit.astype(np.int32)),
              *[c for c in t.columns if c not in ("h3", "pop", "own", "lit")]).write_parquet(f"{tmp}/{code}_cells.parquet")
@@ -80,7 +111,7 @@ def unit_tables(spec: CountrySpec, code: str, layers: dict, census: Sequence[str
         o["pop"] = np.bincount(unit[unit >= 0], t["pop"].to_numpy()[unit >= 0], len(o))
         o["f7"] = [h3.latlng_to_cell(b, a, 7) for a, b in zip(at.x, at.y)]
         pl.from_pandas(o.drop(columns="geometry").assign(place=code)).write_parquet(f"{tmp}/{code}_units.parquet")
-    return f"{code}: {0 if o is None else len(o)} units, {len(t)} cells, {len(it)} options"
+    return f"{code}: {0 if o is None else len(o)} units, {len(t)} cells, {len(it)} options, {1 - float(t['pop'].sum()) / max(today, 1.0):.1%} of the people in buildings after the survey"
 
 
 def gaps(cells: pl.DataFrame) -> list:
@@ -127,7 +158,8 @@ def write_own_cells(spec: CountrySpec, codes: Optional[Iterable[str]] = None) ->
         print(code, flush=True)
 
 
-def write(spec: CountrySpec, out: Path, layers: dict, census: Sequence[str] = CENSUS, workers: Optional[int] = None) -> None:
+def write(spec: CountrySpec, out: Path, layers: dict, census: Sequence[str] = CENSUS, workers: Optional[int] = None, survey_year: bool = True,
+          pbf: Optional[Path] = None, cache_dir: Optional[Path] = None) -> None:
     """Writes the three tables and the neighbour disks into ``out``.
 
     Args:
@@ -136,15 +168,20 @@ def write(spec: CountrySpec, out: Path, layers: dict, census: Sequence[str] = CE
         layers: ``{survey: (polygons in EPSG:4326, column with the transit share of the trips of every purpose, transit / (transit + motorized))}``.
         census: Controls to keep.
         workers: Units at the same time (default ``STUDY_PARALLEL`` or 4).
+        survey_year: Count only the stations and the buildings of the year of each survey (column ``survey_date`` of the units; :mod:`transitlos.fit.survey_year`).
+        pbf: ``.osm.pbf`` of the country, for the opening dates of the stations.
+        cache_dir: Cache of the buildings and of the Wikidata answers.
     """
     from .share_model import write_disks
 
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     codes = sorted(p.parents[1].name for p in (spec.root / spec.units_folder).glob("*/scoring/own_cells.parquet"))
+    if survey_year:
+        station_openings(spec, pbf, cache_dir)     # once, before the workers need it
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         with ProcessPoolExecutor(workers or int(os.environ.get("STUDY_PARALLEL", "4")), mp_context=get_context("spawn")) as ex:     # polars does not survive a fork
-            for r in ex.map(functools.partial(unit_tables, spec, layers=layers, census=census, tmp=tmp), codes):
+            for r in ex.map(functools.partial(unit_tables, spec, layers=layers, census=census, tmp=tmp, survey_year=survey_year, cache_dir=cache_dir), codes):
                 print(r, flush=True)
         assemble(tmp, codes, out)
     write_disks(out, spec.center)

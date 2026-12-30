@@ -3,7 +3,7 @@ name = "transitlos"
 version = "1.0.0"
 description = "Transit Level of Service (transitLOS): ties street-network accessibility, transit stops, and population/census data together into a single transit level-of-service accessibility score."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 license = "EUPL-1.2"
 authors = [
     { name = "Miguel Ureña Pliego" }

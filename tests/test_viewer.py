@@ -38,9 +38,9 @@ def site(tmp_path_factory):
     lon, lat = tr.transform(np.array([G.X0 + (n % 12) * 90 for n in nodes]), np.array([G.Y0 + (n // 12) * 90 for n in nodes]))
     res = compute_cell_stops(net, lat, lon, prof, core.Config())
     rng = np.random.default_rng(0)
-    counts = pd.DataFrame({"population": rng.integers(0, 500, len(res.cells)).astype(float), "jobs": rng.integers(0, 300, len(res.cells)).astype(float)})
+    counts = pd.DataFrame({"population": rng.integers(0, 500, len(res.cells)).astype(float), "workplaces": rng.integers(0, 300, len(res.cells)).astype(float)})
     web = tmp_path_factory.mktemp("web")
-    export_for_browser(web, lat, lon, prof, res, sc.DEFAULT, counts=counts, count_labels={"population": "Population", "jobs": "Jobs"}, extra_meta={"name": "synthetic"})
+    export_for_browser(web, lat, lon, prof, res, sc.DEFAULT, counts=counts, count_labels={"population": "Population", "workplaces": "Workplaces"}, extra_meta={"name": "synthetic"})
     srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(web)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield srv.server_port, res, prof, counts

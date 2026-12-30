@@ -92,14 +92,14 @@ def _read_csv(path: Path, usecols: Sequence[str]) -> Optional[pd.DataFrame]:
     if not path.exists():
         return None
     try:
-        header = pd.read_csv(path, nrows=0)
+        header = pd.read_csv(path, nrows=0, skipinitialspace=True, encoding="utf-8-sig")
     except Exception:
         return None
     cols = [c for c in usecols if c in header.columns]
     if not cols:
         return None
     try:
-        return pd.read_csv(path, usecols=cols, dtype=str, low_memory=False)
+        return pd.read_csv(path, usecols=cols, dtype=str, low_memory=False, skipinitialspace=True, encoding="utf-8-sig")
     except Exception:
         return None
 

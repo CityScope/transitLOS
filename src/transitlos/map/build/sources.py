@@ -200,7 +200,7 @@ def _metadata_source_for(col: str) -> Tuple[str, str]:
 # Descriptions for pipeline-DERIVED diagnostic columns that never had a
 # pyCensus schema home to begin with (unlike a real census source column,
 # these aren't published by any statistical agency -- they're computed in
-# `code/pipeline.py`'s `_add_worldpop_pop_and_jobs_density`/
+# `code/pipeline.py`'s `_add_worldpop_pop_and_workplaces_density`/
 # `_add_worldpop_outside_census_columns`, comparing WorldPop's raster
 # estimate against the real census count on the same cell). Written here,
 # not in a pyCensus JSON file, since adding them there would misrepresent
@@ -209,9 +209,9 @@ def _metadata_source_for(col: str) -> Tuple[str, str]:
 _PIPELINE_DERIVED_DESCRIPTIONS: Dict[str, str] = {
     "area_m2": "Area of the grid cell in square metres.",
     "pop_density": "Residents per square kilometre of cell area (population / cell area).",
-    "pop_jobs_total": "Residents plus jobs located in the cell (the cell's total daily activity).",
-    "pop_jobs_density": "Residents plus jobs per square kilometre of cell area.",
-    "jobs_density": "Jobs located in the cell per square kilometre of cell area.",
+    "pop_workplaces_total": "Residents plus workplaces located in the cell (the cell's total daily activity).",
+    "pop_workplaces_density": "Residents plus workplaces per square kilometre of cell area.",
+    "workplaces_density": "Workplaces located in the cell per square kilometre of cell area.",
     "residents": "WorldPop's resident population estimate for the cell, the figure compared against the real census count to measure over- and underestimation.",
     "census_residents": "Residents counted by the national census for the area covering the cell, disaggregated to the cell; the reference for WorldPop's over- and underestimation.",
     "foreignBornPopulation": "Residents born abroad: the census share of foreign-born residents applied to the cell's population (derived).",

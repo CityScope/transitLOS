@@ -4,6 +4,7 @@
  *   __modeSplit.icon                       the small bus | car that goes beside every "Transit share"
  *   __modeSplit.bar(share, walk)           the bar of a transit share (walk: the thin one under it, or nothing)
  *   __modeSplit.of(name)                   the icon that belongs to a column or a choice of a menu: transit share, walking, walking and cycling; '' for another
+ *   __shareName(name)                      what a menu calls a transit share: observed (with the year of the survey) and predicted; under a scenario the base, the scenario and their difference
  * The menus that choose a column get the icon in their heading while a mode share is chosen. */
 (function () {
   'use strict';
@@ -37,5 +38,11 @@
       if (!html) { if (at) at.remove(); return; } if (at) { if (at.dataset.k !== k) { at.dataset.k = k; at.innerHTML = html; } return; }
       style(); const e = document.createElement('span'); e.className = 'msi'; e.dataset.k = k; e.innerHTML = html; h.in.insertBefore(e, h.before); });
   }
-  document.addEventListener('change', () => setTimeout(mark, 0), true); setInterval(mark, 900);
+  window.__shareName = (k) => {
+    const s = window.__scenarioShown ? window.__scenarioShown() : null, y = (window.SCORE_CFG || window.NATION_CFG || {}).shareYear;
+    if (k === 'transit_share') return 'Observed transit share' + (y ? ' (' + y + ')' : ''); if (k === 'base_share') return 'Base transit share'; if (k === 'diff_share') return 'Transit share difference';
+    return !s ? 'Predicted transit share' : s.name ? s.name + ' scenario transit share' : 'Scenario transit share';
+  };
+  const name = () => ['opacitySelect', 'circleFieldSelect', 'overlaySelect', 'distBySelect', 'corrFieldSelect'].forEach((id) => { const o = (document.getElementById(id) || { querySelector: () => null }).querySelector('option[value="transit_share"]'), t = window.__shareName('transit_share'); if (o && o.dataset.src !== t) { o.dataset.src = t; o.textContent = t; const l = o.closest('select'); l.value = l.value; } });
+  document.addEventListener('change', () => setTimeout(mark, 0), true); setInterval(() => { name(); mark(); }, 900);
 })();

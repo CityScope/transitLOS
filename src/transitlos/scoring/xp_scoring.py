@@ -118,7 +118,7 @@ class XPData:
         else:
             core = 1.0 if S["wms"] == 0 else xp.power(xp.power(mr_, p["w_mode"]) * xp.power(sp_, p["w_speed"]), 1 / S["wms"])
             r = core * xp.power(f_, p["w_headway"])
-        return xp.where(bad, 0.0, xp.minimum(r, 1.0)).astype(xp.float32)
+        return xp.where(bad, 0.0, xp.minimum(r, min(1.0, p.get("stop_top") or 1.0))).astype(xp.float32)
 
     def cell_scores(self, S: dict, part: dict, lo: int, hi: int) -> np.ndarray:
         """Level of service of the cells ``lo:hi`` of one area (best station and profile per cell).

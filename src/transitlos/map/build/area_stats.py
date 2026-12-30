@@ -38,7 +38,7 @@ def one_area(gdf: pd.DataFrame, fields: Sequence[str], link: Optional[dict] = No
     field, w, level = density_field(gdf), gdf["population"].to_numpy(float), gdf["level_of_service"].to_numpy(float)
     unbuildable = gdf["unbuildable_share"].to_numpy(float) if "unbuildable_share" in gdf.columns else None
     curve, people = equity_curve(gdf, share), None
-    fit = potential.fit_potential(gdf[field].to_numpy(float), level, w, share_of_los=share, unbuildable=unbuildable) if field else None
+    fit = potential.fit_potential(gdf[field].to_numpy(float), level, w, share_of_los=share, unbuildable=unbuildable, own_density=own_density(gdf, field)) if field else None
     flags = potential.potential_flags(gdf[field].to_numpy(float), level, fit, unbuildable=unbuildable, own_density=own_density(gdf, field)) if fit else None
     if flags is not None:
         people = {k: float(w[flags == k].sum()) for k in ("more_transit", "more_housing")}

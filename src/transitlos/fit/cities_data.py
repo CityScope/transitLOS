@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 CONTROLS = ("log_density_1km", "log_income", "median_wage", "schooling_years", "university_share", "basic_education_share", "unemployment_rate", "under18_share", "over65_share", "single_person_share", "renter_share",
             "foreign_born_share", "poverty_share", "old_housing_share")
 SOCIAL = ("log_income", "median_wage", "schooling_years", "university_share", "basic_education_share", "poverty_share", "unemployment_rate")
+FEW = (("log_income", "median_wage"), ("university_share", "schooling_years", "basic_education_share"), ("poverty_share",), ("under18_share",), ("over65_share",))      # the short list: of each the first a city has
 GROUP = "social_group"      # column: cities of one group share the effects of SOCIAL (what wealth and education do to transit use differs between them)
 BLOCK = 0.05          # degrees: neighbourhoods of one block are left out of a fit together
 MAX_CELLS = 200       # of a neighbourhood: more are drawn by their people

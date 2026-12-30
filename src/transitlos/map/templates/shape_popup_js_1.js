@@ -4,7 +4,7 @@ function __isPercentField(key) {
 }
 function __fieldUnitSuffix(key) {
   var k = String(key || '').toLowerCase();
-  if (k === 'jobs_density') return ' (jobs/km\u00b2)';
+  if (k === 'workplaces_density') return ' (workplaces/km\u00b2)';
   if (k.indexOf('density') >= 0) return ' (pop/km\u00b2)';
   if (__isPercentField(key)) return ' (%)';
   if (k.indexOf('kmh') >= 0 || k.indexOf('km_h') >= 0) return ' (km/h)';

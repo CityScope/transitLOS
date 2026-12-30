@@ -8,9 +8,9 @@
 //__FM__ranking#0
   var SN = {}, TOP = null, topTried = false;
   function statsOpen() { var p = document.getElementById('statsPanel'); return !!p && p.style.display !== 'none'; }
-  var rkPre = null;   // the table is requested as soon as the page loads (not when the tab opens), in parallel with everything else
+  var rkPre = null;   // the table is large: requested when the tab opens
   function prefetch() { if (!rkPre) rkPre = fetch(CFG.dir + '/ranking.json').then(function(r) { return r.json(); }); return rkPre; }
-  prefetch(); rkPre.catch(function() {}); loadCols();   // the columns list too, so the tab is complete when the panel opens
+  loadCols();   // the small columns list, so the tab is complete when the panel opens
   function loadTop() {
     if (topTried || CFG.places) return; topTried = true;   // (a list of places has no top-bar tables: no index / top files to ask for)
     fetch(CFG.dir + '/index.json').then(function(r) { return r.json(); }).then(function(ix) { (ix.states || []).forEach(function(x) { SN[x.key] = x.name; }); }).catch(function() {});
@@ -20,7 +20,7 @@
   function load(cb) {
     if (DATA) return cb();
     var ixp = CFG.places ? Promise.resolve() : fetch(CFG.dir + '/index.json').then(function(r) { return r.json(); }).then(function(ix) { (ix.states || []).forEach(function(x) { SN[x.key] = x.name; }); }).catch(function() {});
-    ixp.then(function() { return prefetch(); }).then(function(d) { DATA = d; window.__rkDATA = d; if (!(d.levels[level] || []).length) level = CFG.level0 || Object.keys(d.levels).filter(function(k) { return d.levels[k].length; })[0] || level; if (!window.__rkWeightSet) { window.__rkWeightSet = 1; if (d.weights.indexOf('population+jobs') >= 0) weight = 'population+jobs'; } cb(); })
+    ixp.then(function() { return prefetch(); }).then(function(d) { DATA = d; window.__rkDATA = d; if (!(d.levels[level] || []).length) level = CFG.level0 || Object.keys(d.levels).filter(function(k) { return d.levels[k].length; })[0] || level; if (!window.__rkWeightSet) { window.__rkWeightSet = 1; if (d.weights.indexOf('population+workplaces') >= 0) weight = 'population+workplaces'; } cb(); })
       .catch(function() { document.getElementById('statsTab_ranking').innerHTML = '<div style="color:#a33;font:12px sans-serif;"></div>'; });
   }
   function scopeSel() {   // {state, county, place} of the primary scope bar
@@ -90,7 +90,7 @@
     var out = document.getElementById('topBarResults'), sel = document.getElementById('topBarScenarioSelect');
     if (!out || (sel && sel.value !== '')) return;
     var v = window.__scopeScore ? window.__scopeScore() : null;
-    if (v != null) { var h = '<b>' + v.toFixed(2) + '</b>' + netText(); if (out.innerHTML !== h) out.innerHTML = h;
+    if (v != null) { var h = '<b>' + v.toFixed(1) + '</b>' + netText(); if (out.innerHTML !== h) out.innerHTML = h;
       out.title = 'Transit score of ' + (window.__scopeScoreName || (document.getElementById('topBarAreaSelect') || { selectedOptions: [] }).selectedOptions[0]?.textContent || document.title) + ' (population-weighted mean of its cells)'; }
   }
   setInterval(fillTopBar, 700);
@@ -110,6 +110,7 @@
   }, 700);
   function scnOn() { return !window.__rkHead && !!(window.__scenarioShown && window.__scenarioShown()); }   // a scenario or an edited network is on the map: the predicted share of the base, that of the scenario and the change, instead of the observed one
   window.__rkColumnName = function(i) { return COLS && COLS.columns[i]; };
+  var shareName = function(k, t) { return window.__shareName ? window.__shareName(k) : t; };
   function headOf(byTransit, hasPred) {   // the headings of the rows below: the ranked value, the published and the predicted transit share, the rank
     var c = function(w, t, tip) { return '<span style="flex:none;width:' + w + 'px;text-align:right;" title="' + tip + '">' + t + '</span>'; };
     return '<div class="rkHeadRow" style="display:flex;gap:6px;align-items:baseline;font:10px sans-serif;color:#777;padding:0 6px 2px;white-space:nowrap;"><span style="flex:1 1 auto;"></span>' + c(44, byTransit ? 'Observed' : rankBy === 'score' ? 'Level' : rankBy === 'pred' ? 'Predicted' : '', '') +
@@ -151,8 +152,8 @@
       var colLabel = function(i) { var c = COLS.columns[i]; return (COLS.labels && COLS.labels[i]) || colLabels[c] || c; };
       var walkI = colAvail.filter(function(i) { return COLS.columns[i] === 'walk_share'; })[0]; if (walkI === undefined) walkI = -1;
       var byOpts = '<option value="score"' + (rankBy === 'score' ? ' selected' : '') + '>Level of service</option>' +
-        (hasTransit ? '<option value="transit"' + (rankBy === 'transit' ? ' selected' : '') + '>Transit share</option>' : '') +
-        (hasPred ? '<option value="pred"' + (rankBy === 'pred' ? ' selected' : '') + '>Predicted transit share</option>' : '') +
+        (hasTransit ? '<option value="transit"' + (rankBy === 'transit' ? ' selected' : '') + '>' + esc(shareName('transit_share', 'Observed transit share')) + '</option>' : '') +
+        (hasPred ? '<option value="pred"' + (rankBy === 'pred' ? ' selected' : '') + '>' + esc(shareName('pred_share', 'Predicted transit share')) + '</option>' : '') +
         (walkI >= 0 ? '<option value="col:' + walkI + '"' + (rankBy === 'col:' + walkI ? ' selected' : '') + '>' + esc(colLabel(walkI)) + '</option>' : '') +
         (hasOffer ? '<option value="offer"' + (rankBy === 'offer' ? ' selected' : '') + '>Offer (veh-km per day)</option>' : '') +
         (hasInv ? '<option value="invest"' + (rankBy === 'invest' ? ' selected' : '') + '>' + (hasScnCost ? 'Costs' : 'Investment needed') + '</option>' : '') +
@@ -167,7 +168,7 @@
         '<option value="headway"' + (invFor === 'headway' ? ' selected' : '') + '>Headway \u00d7' + (hwv > 0 ? +hwv.toFixed(2) : 'h') + '</option>' +
         (hasUser ? '<option value="user"' + (invFor === 'user' ? ' selected' : '') + '>User scenario</option>' : '');
       var lvlOpts = ['metro', 'core', 'state', 'cbsa', 'official', 'municipality', 'congressional', 'legislative', 'county', 'place', 'school', 'voting', 'district', 'tract', 'section'].filter(function(k) { return L[k] && (DATA.levels[k] || []).length && !(inState && k === 'state'); }).map(function(k) { return '<option value="' + k + '"' + (k === level ? ' selected' : '') + '>' + L[k] + '</option>'; }).join('');
-      var wOpts = DATA.weights.map(function(c) { return '<option value="' + c + '"' + (c === weight ? ' selected' : '') + '>' + (c === 'population' ? 'Population' : c === 'population+jobs' ? 'Population + jobs' : c === 'unweighted' ? 'Unweighted (every cell equal)' : esc(c)) + '</option>'; }).join('');
+      var wOpts = DATA.weights.map(function(c) { return '<option value="' + c + '"' + (c === weight ? ' selected' : '') + '>' + (c === 'population' ? 'Population' : c === 'population+workplaces' ? 'Population + workplaces' : c === 'unweighted' ? 'Unweighted (every cell equal)' : esc(c)) + '</option>'; }).join('');
       h += '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end;">' +
         '<label style="flex:2;font:11px sans-serif;">Level<select id="rkLevel" style="width:100%;">' + lvlOpts + '</select></label>' +
         '<label style="flex:2;font:11px sans-serif;">Rank by<select id="rkBy" style="width:100%;">' + byOpts + '</select></label>' +
@@ -175,7 +176,7 @@
         '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end;"><label style="flex:1.5;font:11px sans-serif;">Weight column<select id="rkWeight" style="width:100%;">' + wOpts + '</select></label>' +
         '<label style="flex:1;font:11px sans-serif;">Aggregate<select id="rkMethod" style="width:100%;"><option value="mean"' + (method === 'mean' ? ' selected' : '') + '>Mean</option><option value="median"' + (method === 'median' ? ' selected' : '') + '>Median</option></select></label>' +
         '<label style="flex:1.3;font:11px sans-serif;">Per<select id="rkPer" style="width:100%;"><option value="total"' + (per === 'total' ? ' selected' : '') + '>Total</option><option value="pop"' + (per === 'pop' ? ' selected' : '') + '>1k population</option><option value="capita"' + (per === 'capita' ? ' selected' : '') + '>Per capita (1 person)</option>' +
-        '<option value="jobs"' + (per === 'jobs' ? ' selected' : '') + '>1k workplaces</option><option value="popjobs"' + (per === 'popjobs' ? ' selected' : '') + '>1k residents + workplaces</option>' + ((hasTransit || hasPred) ? '<option value="user"' + (per === 'user' ? ' selected' : '') + '>Per transit user</option>' : '') + '</select></label></div>' +
+        '<option value="workplaces"' + (per === 'workplaces' ? ' selected' : '') + '>1k workplaces</option><option value="popworkplaces"' + (per === 'popworkplaces' ? ' selected' : '') + '>1k residents + workplaces</option>' + ((hasTransit || hasPred) ? '<option value="user"' + (per === 'user' ? ' selected' : '') + '>Per transit user</option>' : '') + '</select></label></div>' +
         ((rankBy === 'invest' || colName === 'network_value_musd') && !(scen && window.__rkScenario) ? '<div style="display:flex;gap:6px;margin-bottom:6px;">' + (rankBy === 'invest' ? '<label style="flex:2;font:11px sans-serif;">Investment for<select id="rkInvFor" style="width:100%;">' + invOpts + '</select></label>' : '') +
           '<label style="flex:1.3;font:11px sans-serif;">Money<select id="rkMoney" style="width:100%;"><option value="real"' + (money === 'real' ? ' selected' : '') + '>Real</option><option value="price"' + (money === 'price' ? ' selected' : '') + '>Price adjusted</option>' + ((DATA.money && DATA.money.income) || (DATA.levels[level] || []).some(function(r) { return r.mf; }) ? '<option value="income"' + (money === 'income' ? ' selected' : '') + '>Income adjusted</option>' : '') + '</select></label></div>' : '') +
         (CFG.places ? '' : '<div id="rkPopRange" style="margin-bottom:6px;"></div>');
@@ -195,7 +196,7 @@
       if (isV) {
         var mfV = DATA.money ? (money === 'income' ? DATA.money.income : 1e6 * DATA.money[money]) : null;
         rows.forEach(function(r) {
-          var jv = r.w_workplaceJobs || r.w_jobs || r.w_lodes_wac_jobsTotal || 0, dv = per === 'capita' ? r.w_population * 1000 : per === 'user' ? 1000 * (r.w_population || 0) * (r.transit_share != null ? r.transit_share : r.pred_share || 0) : per === 'pop' ? r.w_population : per === 'jobs' ? jv : per === 'popjobs' ? (r.w_population || 0) + jv : 1, mv = r.mf ? r.mf[money] : mfV;
+          var jv = r.w_workplaces || r.w_lodes_wac_workplaces || 0, dv = per === 'capita' ? r.w_population * 1000 : per === 'user' ? 1000 * (r.w_population || 0) * (r.transit_share != null ? r.transit_share : r.pred_share || 0) : per === 'pop' ? r.w_population : per === 'workplaces' ? jv : per === 'popworkplaces' ? (r.w_population || 0) + jv : 1, mv = r.mf ? r.mf[money] : mfV;
           r.__colv = (r.cap > 0 && dv > 0 && mv != null) ? r.cap * mv / (per === 'total' ? 1 : dv / 1000) : null;
         });
       }
@@ -218,7 +219,7 @@
       var isP = rankBy === 'pred', isT = rankBy === 'transit', isC = colI >= 0, isO = rankBy === 'offer', isI = rankBy === 'invest';
       if (isI) {   // the money needed (+) or no longer needed (-): the capital of the network per person-point of score times the points the goals lack, or the vehicles of a headway change
         var gl0 = window.__goals ? window.__goals.goals() : null, hw = window.__goals ? window.__goals.headway() : NaN, shr = window.__goals && invFor === 'share' ? window.__goals.shares() : null;
-        var mf = DATA.money ? (money === 'income' ? DATA.money.income : 1e6 * DATA.money[money]) : null, jw2 = function(r) { return r.w_workplaceJobs || r.w_jobs || r.w_lodes_wac_jobsTotal || 0; };
+        var mf = DATA.money ? (money === 'income' ? DATA.money.income : 1e6 * DATA.money[money]) : null, jw2 = function(r) { return r.w_workplaces || r.w_lodes_wac_workplaces || 0; };
         rows.forEach(function(r) {
           var v = null;
           var gl = gl0;
@@ -236,15 +237,15 @@
               v = have > 0 && lack <= 10 * have ? r.cap * lack / have : null;   // more than ten times the network of today: too little of it to tell what a point of score costs
             }
           }
-          var d = per === 'capita' ? r.w_population * 1000 : per === 'user' ? 1000 * (r.w_population || 0) * (r.transit_share != null ? r.transit_share : r.pred_share || 0) : per === 'pop' ? r.w_population : per === 'jobs' ? jw2(r) : per === 'popjobs' ? (r.w_population || 0) + jw2(r) : 1;
+          var d = per === 'capita' ? r.w_population * 1000 : per === 'user' ? 1000 * (r.w_population || 0) * (r.transit_share != null ? r.transit_share : r.pred_share || 0) : per === 'pop' ? r.w_population : per === 'workplaces' ? jw2(r) : per === 'popworkplaces' ? (r.w_population || 0) + jw2(r) : 1;
           var mfr = r.mf ? r.mf[money] : mf;   // places of several countries: each row carries its own factors from million USD at PPP to the chosen money
           r.__inv = invFor === 'user' ? ((cvu != null && d > 0) ? cvu / (per === 'total' ? 1 : d / 1000) : null) : ((v != null && mfr != null && d > 0) ? v * mfr / (per === 'total' ? 1 : d / 1000) : null);
         });
       }
       if (isO) {   // the offer: vehicle-km of a day, over the unit's residents, workplaces or both (the weights of the row)
-        var jw = function(r) { return r.w_workplaceJobs || r.w_jobs || r.w_lodes_wac_jobsTotal || 0; };
+        var jw = function(r) { return r.w_workplaces || r.w_lodes_wac_workplaces || 0; };
         rows.forEach(function(r) {
-          var d = per === 'capita' ? r.w_population * 1000 : per === 'user' ? 1000 * (r.w_population || 0) * (r.transit_share != null ? r.transit_share : r.pred_share || 0) : per === 'pop' ? r.w_population : per === 'jobs' ? jw(r) : per === 'popjobs' ? (r.w_population || 0) + jw(r) : 1;
+          var d = per === 'capita' ? r.w_population * 1000 : per === 'user' ? 1000 * (r.w_population || 0) * (r.transit_share != null ? r.transit_share : r.pred_share || 0) : per === 'pop' ? r.w_population : per === 'workplaces' ? jw(r) : per === 'popworkplaces' ? (r.w_population || 0) + jw(r) : 1;
           r.__offer = (r.vkm > 0 && d > 0) ? r.vkm / (per === 'total' ? 1 : d / 1000) : null;
         });
       }
@@ -262,7 +263,7 @@
         if (pct === 100) return v.toFixed(1) + '%';
         if (pct === 1) return (100 * v).toFixed(1) + '%';
         var a = Math.abs(v);
-        return a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (v / 1e3).toFixed(0) + 'k' : a >= 100 || !cRel ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
+        return a >= 1e6 ? +(v / 1e6).toPrecision(3) + 'M' : a >= 1e4 ? +(v / 1e3).toPrecision(3) + 'k' : a >= 100 ? String(/year/i.test(colName) && a > 1500 && a < 2200 ? Math.round(v) : +v.toPrecision(3)) : !cRel ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
       };
       var sc = function(r) { return (isT || isP) ? (isT && r.transit_share_commute ? '~' : '') + (100 * r[key]).toFixed(1) + '%' : isV ? (money === 'income' ? '' : '$') + fmtBig(r[key]) : isC ? fmtCol(r[key]) : isO ? fmtBig(r[key]) : isI ? ((r[key] > 0 ? '+' : '') + (money === 'income' ? fmtBig(r[key]) : '$' + fmtBig(r[key]))) : r[key].toFixed(1); };
       var colW = window.__rkHead ? 'min-width:40px' : 'width:52px', isPred = !window.__rkHead && isP;

@@ -9,7 +9,7 @@
   'use strict';
   const CFG = window.SCORE_CFG || {}, map = () => window.__mainMap || window.__map, MODES = ['bus', 'tram', 'rail'], NAME = { bus: 'Bus', tram: 'Tram', rail: 'Rail' }, COL = { bus: '#8b0000', tram: '#b38f00', rail: '#006400' };
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), pretty = (t) => String(t == null ? '' : t).replace(/_/g, ' ').trim();
-  const ok = (v) => v != null && isFinite(v), num = (v) => (!ok(v) ? '–' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e4 ? Math.round(v / 1e3) + 'k' : Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : Math.abs(v) >= 10 ? Math.round(v) : (+v).toFixed(1).replace(/\.0$/, ''));
+  const ok = (v) => v != null && isFinite(v), num = (v) => (!ok(v) ? '–' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e4 ? Math.round(v / 1e3) + 'k' : Math.abs(v) >= 100 ? (+(+v).toPrecision(3)).toLocaleString('en-US') : Math.abs(v) >= 10 ? Math.round(v) : (+v).toFixed(1).replace(/\.0$/, ''));
   const pct = (v) => (ok(v) ? (v >= 0.0995 || v === 0 ? Math.round(100 * v) : (100 * v).toFixed(1)) + '%' : '–'), every = (h) => (!ok(h) ? '–' : h >= 90 ? 'Every ' + (h / 60).toFixed(h >= 600 ? 0 : 1).replace(/\.0$/, '') + ' h' : 'Every ' + (h < 9.95 ? (+h).toFixed(1).replace(/\.0$/, '') : Math.round(h)) + ' min');
   const ramp = (v) => { try { return window.__scoreRamp ? window.__scoreRamp(v) : 'hsl(' + 1.2 * v + ',60%,45%)'; } catch (e) { return '#888'; } };
   const K = () => window.FancyMaps.popup.kit;   // the shared popup parts (fancymaps), in the page with the cell popup
@@ -24,9 +24,9 @@
 .mcx .sc{flex:none;min-width:48px;height:48px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:19px;padding:0 7px}
 .mcx .s{padding:10px 14px;border-top:1px solid rgba(110,125,145,.2)}.mcx .s>h4{margin:0 0 6px;font-size:12px;font-weight:600;opacity:.75;display:flex}.mcx .s>h4 span{margin-left:auto;font-weight:400}
 .mcx .f{display:grid;grid-template-columns:104px 1fr 28px;gap:8px;align-items:center;min-height:23px}.mcx .f i{height:6px;border-radius:3px;background:rgba(110,125,145,.22);position:relative;overflow:hidden}.mcx .f i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#2b6cb0;border-radius:3px}.mcx .f i.hi::before{content:"";position:absolute;top:0;bottom:0;left:var(--one);width:2px;background:#fff;z-index:1}.mcx .f em{font-style:normal;text-align:right;opacity:.75;font-size:12px}
-.mcx .r{display:flex;gap:9px;align-items:center;min-height:34px;padding:3px 6px;margin:0 -6px;border-radius:8px;width:calc(100% + 12px);border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.mcx .r:hover{background:rgba(110,125,145,.13)}.mcx .r .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mcx .r .v{flex:none;opacity:.8;font-size:12px}
+.mcx .r{display:flex;gap:9px;align-items:center;min-height:34px;padding:3px 6px;margin:0 -6px;border-radius:8px;width:calc(100% + 12px);border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.mcx .r:hover{background:rgba(110,125,145,.13)}.mcx .r .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mcx .r .v{flex:none;opacity:.8;font-size:12px}.mcx .r .n small{display:block;font-size:11.5px;line-height:1.2;opacity:.7}
 .mcx .b{box-shadow:inset 0 0 0 1px rgba(110,125,145,.35);flex:none;min-width:34px;max-width:112px;text-align:center;padding:2px 7px;border-radius:6px;font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mcx .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px 12px}.mcx .k div b{display:block;font-size:16px;font-weight:650}.mcx .k div span{font-size:11.5px;opacity:.75}
+.mcx .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px 12px}.mcx .k div b{display:block;font-size:16px;font-weight:650}.mcx .k div span{font-size:11.5px;opacity:.75}.mcx .k div small{display:block;font-size:11px;opacity:.6}.mcx .k div small i{font-style:normal}.mcx .k div small span{font-size:11px;opacity:1}
 .mcx .d{display:grid;grid-template-columns:minmax(0,1fr) auto 70px 20px;gap:9px;align-items:center;min-height:25px}.mcx .d .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mcx .d .v{font-weight:600}.mcx .d em{font-style:normal;font-size:11.5px;opacity:.8;text-align:right;font-variant-numeric:tabular-nums}.mcx .ax{text-align:right;font-size:11px;opacity:.8;margin-bottom:2px}.mcx .d i{height:4px;border-radius:2px;background:rgba(110,125,145,.28);position:relative}.mcx .d i u{position:absolute;top:-3px;width:10px;height:10px;border-radius:50%;background:#2b6cb0;border:2px solid #fff;margin-left:-5px;left:var(--p)}
 .mcx .st{padding:8px 14px 10px 10px}.mcx .sh,.mcx .sb{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px 62px;gap:6px;align-items:center}.mcx .sh{position:sticky;top:0;z-index:3;background:#fff;font-size:11px;opacity:1;color:#5c6875;padding:3px 0 3px 24px;text-align:right}
 .mcx .sp{position:relative;padding:0 0 7px 24px}.mcx .sp::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:4px;background:var(--c)}.mcx .sp:nth-child(2)::before,.mcx .sp:first-child::before{top:15px}.mcx .sp.en::before,.mcx .sp:last-child::before{bottom:calc(100% - 15px)}.mcx .sp.br{margin-top:9px}.mcx .sp.br::before{top:15px}.mcx .sp::after{content:"";position:absolute;left:3px;top:9px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--c)}
@@ -40,7 +40,8 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
 .ptlos-mobile .maplibregl-popup.mc{position:fixed !important;left:0 !important;right:0 !important;top:auto !important;bottom:0 !important;transform:none !important;width:100vw !important;display:block !important}
 .ptlos-mobile .mc .maplibregl-popup-tip{display:none !important}.ptlos-mobile .mc .maplibregl-popup-content{width:100vw;max-width:100vw;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
 .ptlos-mobile .mcx{max-height:52vh;font-size:15px}.ptlos-mobile .mcx .f{grid-template-columns:128px 1fr 30px}.ptlos-mobile .mcx .r{min-height:46px}.ptlos-mobile .mcx .sb{min-height:44px;grid-template-columns:minmax(0,1fr) 62px 66px 68px}.ptlos-mobile .mcx .sh{grid-template-columns:minmax(0,1fr) 62px 66px 68px}.ptlos-mobile .mcx .sp::after{top:16px}.ptlos-mobile .mcx .sp:nth-child(2)::before,.ptlos-mobile .mcx .sp:first-child::before,.ptlos-mobile .mcx .sp.br::before{top:22px}.ptlos-mobile .mcx .sp.en::before,.ptlos-mobile .mcx .sp:last-child::before{bottom:calc(100% - 22px)}.ptlos-mobile .mcx .tg .b{font-size:13px;padding:7px 10px;min-width:40px}.ptlos-mobile .mcx .btn{min-height:44px}.ptlos-mobile .mcx .all input{height:42px;font-size:16px}.ptlos-mobile .mc.mc .maplibregl-popup-close-button{width:44px;height:44px}`;
-  const blue = (v) => { const a = [222, 235, 247], b = [8, 69, 148], t = Math.max(0, Math.min(1, v / 100)); return 'rgb(' + a.map((x, i) => Math.round(x + t * (b[i] - x))).join(',') + ')'; };   // the colours of the stops on the map
+  const BLUES = [[106, 168, 216], [70, 140, 200], [42, 111, 181], [19, 84, 158], [8, 59, 128]];
+  const blue = (v) => { const t = 4 * Math.max(0, Math.min(1, v / 100)), i = Math.min(3, Math.floor(t)); return 'rgb(' + BLUES[i].map((x, k) => Math.round(x + (t - i) * (BLUES[i + 1][k] - x))).join(',') + ')'; };   // the colours of the stops on the map
   const score = (v, col) => { const c = !ok(v) ? 'rgb(150,160,170)' : (col || ramp)(v); return '<div class="sc" style="background:' + c + ';color:' + ink(c) + '">' + (ok(v) ? Math.round(v) : '–') + '</div>'; };
   const head = (left, title, sub) => K().cardHead(left, title, sub);
   const badge = (label, mode, color, text) => { const c = color || COL[mode] || '#555'; return '<span class="b" style="background:' + c + ';color:' + (text || ink(c)) + '">' + esc(pretty(label)) + '</span>'; };
@@ -119,7 +120,7 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
       const box = el.querySelector('.ln'); if (!box) return; let open = false, info = lines.map((l) => ({ l, r: null }));
       const draw = () => {
         const list = open ? info : info.slice(0, 6);
-        box.innerHTML = list.map((x) => '<button class="r' + (x.l.off ? ' off' : '') + '" type="button">' + badge(x.l.label, x.l.mode, x.l.color, x.l.text) + '<span class="n">' + esc(x.r && pretty(x.r.long) !== pretty(x.l.label) ? pretty(x.r.long) : '') + '</span><span class="v">' + (ok(x.h) ? short(x.h) + (ok(x.v) ? ' · ' + Math.round(x.v) + ' km/h' : '') : '') + '</span></button>').join('') + (info.length > list.length ? '<button class="r more1" type="button"><span class="n">+' + (info.length - list.length) + '</span></button>' : '');
+        box.innerHTML = list.map((x) => '<button class="r' + (x.l.off ? ' off' : '') + '" type="button">' + badge(x.l.label, x.l.mode, x.l.color, x.l.text) + '<span class="n">' + (x.r && pretty(x.r.long) && pretty(x.r.long) !== pretty(x.l.label) ? esc(pretty(x.r.long)) : '') + '<small><span>' + (NAME[x.l.mode] || '') + '</span></small></span><span class="v">' + (ok(x.h) ? short(x.h) + (ok(x.v) ? ' · ' + Math.round(x.v) + ' km/h' : '') : '') + '</span></button>').join('') + (info.length > list.length ? '<button class="r more1" type="button"><span class="n">+' + (info.length - list.length) + '</span></button>' : '');
         box.querySelectorAll('.r:not(.more1)').forEach((b, i) => b.addEventListener('click', () => routeCard({ label: list[i].l.label, mode: list[i].l.mode, color: list[i].l.color, lngLat, back: () => stopCard(p0, lngLat, from) })));
         const q = box.querySelector('.more1'); if (q) q.addEventListener('click', () => { open = true; draw(); });
       };
@@ -133,23 +134,22 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
 
   /* ---- line ---- */
   const NONE = { type: 'FeatureCollection', features: [] };
-  let lit = false;   // the stops of a line are on show: the others step back
-  const SYMBOLS = [['__stops_cluster', 'icon'], ['__stops_cluster_count', 'text'], ['__stops_cluster_score', 'text'], ['__stops_mode_icon', 'icon'], ['__stops_score_label', 'text'], ['__stops_label', 'text']];
-  function fade() {   // the stop symbols are built again at some zooms: again after each move
-    const m = map(), v = lit ? 0.25 : 1; SYMBOLS.forEach(([i, k]) => { const q = k + '-opacity'; if (m.getLayer(i) && (m.getPaintProperty(i, q) == null ? 1 : m.getPaintProperty(i, q)) !== v) m.setPaintProperty(i, q, v); });
-    const all = m.getStyle().layers.map((l) => l.id); if (lit && all.indexOf('mc-stops-i') < Math.max(...SYMBOLS.map(([i]) => all.indexOf(i)))) m.moveLayer('mc-stops-i');
+  let lit = false;   // a line is on show: a veil dims the rest of the map
+  const TOP = ['mc-veil', 'mc-line-h', 'mc-line-c', 'mc-line-l', 'mc-stops-i'];
+  function raise() {   // over every layer, also the ones built again after a zoom
+    const m = map(), all = m.getLayersOrder(); if (lit && all.slice(-TOP.length).join() !== TOP.join()) TOP.forEach((i) => m.moveLayer(i));
   }
   function shine(geoms, stops, c) {   // the line of the open card and the symbols of its stops ({q, mode, score}), over the map, whatever the map controls show or hide; without arguments the map is as it was
-    const m = map(), e = c && lum(c) > 215 ? '#1f2933' : '#fff', pts = (stops || []).map((x) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: x.q }, properties: { mode: x.mode, c: ok(x.score) ? blue(x.score) : '#ffffff', o: { bus: 1, tram: 2, rail: 3 }[x.mode] || 1 } })), fc = geoms && geoms.length ? { type: 'FeatureCollection', features: geoms.map((g) => ({ type: 'Feature', geometry: g, properties: { c, e } })) } : NONE;
+    const m = map(), pts = (stops || []).map((x) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: x.q }, properties: { mode: x.mode, c: ok(x.score) ? blue(x.score) : '#ffffff', o: { bus: 1, tram: 2, rail: 3 }[x.mode] || 1 } })), fc = geoms && geoms.length ? { type: 'FeatureCollection', features: geoms.map((g) => ({ type: 'Feature', geometry: g, properties: { c } })) } : NONE;
     if (!m.getSource('mc-line')) {
-      if (!geoms && !stops) return; m.addSource('mc-line', { type: 'geojson', data: NONE }); m.addSource('mc-stops', { type: 'geojson', data: NONE }); const round = { 'line-cap': 'round', 'line-join': 'round' }, z = (a, b) => ['interpolate', ['linear'], ['zoom'], 9, a, 15, b];
-      m.addLayer({ id: 'mc-line-c', type: 'line', source: 'mc-line', layout: round, paint: { 'line-color': ['get', 'e'], 'line-width': z(6, 11), 'line-opacity': 0.9 } }); m.addLayer({ id: 'mc-line-l', type: 'line', source: 'mc-line', layout: round, paint: { 'line-color': ['get', 'c'], 'line-width': z(3, 5.5) } });
+      if (!geoms && !stops) return; m.addSource('mc-line', { type: 'geojson', data: NONE }); m.addSource('mc-stops', { type: 'geojson', data: NONE }); const round = { 'line-cap': 'round', 'line-join': 'round' }, z = (a, b) => ['interpolate', ['linear'], ['zoom'], 11, a, 16, b];
+      m.addLayer({ id: 'mc-veil', type: 'background', paint: { 'background-opacity': 0.55 } });
+      [['mc-line-h', '#ffffff', 12, 19], ['mc-line-c', '#111827', 8.5, 14], ['mc-line-l', ['get', 'c'], 5, 9.5]].forEach(([id, col, a, b]) => m.addLayer({ id, type: 'line', source: 'mc-line', layout: round, paint: { 'line-color': col, 'line-width': z(a, b) } }));
       m.addLayer({ id: 'mc-stops-i', type: 'symbol', source: 'mc-stops', layout: { 'icon-image': ['concat', '__mode_icon_', ['get', 'mode']], 'icon-size': z(0.36, 0.6), 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport', 'symbol-sort-key': ['get', 'o'] }, paint: { 'icon-color': ['get', 'c'], 'icon-halo-color': '#000', 'icon-halo-width': 1.8 } });
-      m.on('idle', () => { if (lit) fade(); });
+      m.on('idle', raise);
     }
-    const top = ['__stops_cluster', '__stops_mode_icon'].map((i) => m.getStyle().layers.findIndex((l) => l.id === i)).filter((i) => i >= 0), before = top.length ? m.getStyle().layers[Math.min(...top)].id : undefined;   // the line always just below the stop symbols
-    ['mc-line-c', 'mc-line-l'].forEach((i) => m.moveLayer(i, before));
-    m.getSource('mc-line').setData(fc); m.getSource('mc-stops').setData({ type: 'FeatureCollection', features: pts }); lit = pts.length > 0; fade();
+    m.getSource('mc-line').setData(fc); m.getSource('mc-stops').setData({ type: 'FeatureCollection', features: pts }); lit = fc !== NONE || pts.length > 0;
+    m.setPaintProperty('mc-veil', 'background-color', document.documentElement.classList.contains('mapdark') ? '#000000' : '#ffffff'); m.setLayoutProperty('mc-veil', 'visibility', lit ? 'visible' : 'none'); raise();
   }
   const partsOf = (g) => (!g ? [] : g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []);
   function along(path, p) { let best = 0, bd = 1e9, run = 0, at = 0; for (let i = 0; i + 1 < path.length; i++) { const a = path[i], b = path[i + 1], x = b[0] - a[0], y = b[1] - a[1], L = Math.hypot(x, y); const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (L * L))) : 0, d = Math.hypot((a[0] + t * x - p[0]) * 0.75, a[1] + t * y - p[1]); if (d < bd) { bd = d; at = run + t * L; } run += L; } return [at, bd]; }
@@ -237,7 +237,7 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
   // one column for each question about a place, the first a city has; shares as a share of 1
   const FACTS = [['Income', [/^(medianHouseholdIncome|meanHouseholdIncome|incomePerCapitaMean)$/, /median.*household.*income/i, /income.*(median|mean)/i], num], ['Mean age', [/^ageMean$/, /_ageMean$/], num], ['Under 18', [/^under18_share$/], pct], ['Over 65', [/^over65_share$/], pct],
     ['University degree', [/^university_share$/, /^education_university_share$/], pct], ['Renters', [/^renter_households_share$/, /^renter_(rate|share)$/], pct], ['No car', [/^zero_vehicle_households_share$/, /no_vehicle_(rate|share)/], pct], ['Born abroad', [/^foreign_born_share$/], pct], ['Unemployment', [/^unemployment_rate$/], pct], ['Poverty', [/^poverty_(share|rate)$/, /poverty_rate/], pct]];
-  const DENS = [/^pop_jobs_total_per_km2_buffer_1km$/, /^(pop_jobs|jobs_and_population)_density$/, /^population_per_km2_buffer_1km$/, /^population_density$/, /^worldpop_population_per_km2_buffer_1km$/], JOBS = [/^jobs$/, /^workplaceJobs$/, /jobsTotal$/], REAL = ['transit_share'], WALKED = [['walk_share', 'Walking'], ['active_share', 'Walking and cycling']];
+  const WORKPLACES = [/^workplaces$/, /_workplaces$/], REAL = ['transit_share'], WALKED = [['walk_share', 'Walking'], ['active_share', 'Walking and cycling']];
   const first = (row, res) => { for (const q of res) for (const k of Object.keys(row)) if (q.test(k) && ok(row[k])) return k; return null; }, frac = (v) => (v > 1.5 ? v / 100 : v);
   const ofPeople = (v) => Math.round(100 * v) + '% of people';
   const place = (ctx) => (ctx.scopes || []).find((s) => s.name !== 'All places') || (ctx.scopes || [])[0];
@@ -250,8 +250,10 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
     let h = head(score(ok(row.level_of_service) ? los : null), esc(named), 'Level of service' + (Math.abs(diff) >= 0.5 ? ' <b style="display:inline;font-size:12px;color:' + (diff > 0 ? '#1a7f45' : '#b3261e') + '">' + (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(0) + '</b>' : ''));
     if (ok(lp)) h += '<div style="padding:0 14px 10px"><div class="d" style="grid-template-columns:1fr auto;min-height:0">' + dot(lp).replace(/<em>.*<\/em>/, '') + '<span class="v" style="font-weight:400;font-size:12px">' + 'Better than ' + Math.round(lp) + '% in ' + esc(S.name) + '</span></div></div>';
     h += '<div class="reach"></div><div class="share"></div>';
-    const dk = first(row, DENS), jk = first(row, JOBS), kpi = (v, t) => '<div><b>' + v + '</b><span>' + t + '</span></div>', used = {};
-    h += sect('', '<div class="k">' + (ok(row.population) ? kpi(num(row.population), 'People') : '') + (dk ? kpi(num(row[dk]), /jobs/.test(dk) ? 'People and jobs per km²' : 'People per km²') : '') + (jk ? kpi(num(row[jk]), 'Jobs') : '') + '</div>');
+    const jk = first(row, WORKPLACES), used = {}, km2 = ok(row.area_m2) && row.area_m2 > 0 ? row.area_m2 / 1e6 : ctx.cell ? h3.cellArea(ctx.cell, 'km2') : null;
+    const kpi = (v, t, d) => '<div><b>' + num(v) + '</b><span>' + t + '</span>' + (ok(d) ? '<small><i>' + num(d) + '</i> <span>per km²</span></small>' : '') + '</div>';
+    const pd = ok(row.population_density) ? +row.population_density : km2 ? row.population / km2 : null, jd = jk && (ok(row.workplaces_density) ? +row.workplaces_density : km2 ? row[jk] / km2 : null);
+    h += sect('', '<div class="k">' + (ok(row.population) ? kpi(row.population, 'People', pd) : '') + (jk ? kpi(row[jk], 'Workplaces', jd) : '') + '</div>');
     const facts = FACTS.map(([t, re, f]) => { const k = first(row, re); if (!k || used[k]) return ''; used[k] = 1; const v = f === pct ? frac(row[k]) : row[k]; return '<div class="d"><span class="n">' + t + '</span><span class="v">' + f(v) + '</span>' + dot(rank(k, row[k])) + '</div>'; }).filter(Boolean);
     if (facts.length) h += sect('People here', axis(S) + facts.join(''));
     h += '<div class="more"><button class="btn" type="button" data-all>All statistics</button><div class="all"></div></div>';
@@ -262,14 +264,42 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
     const S = window.__scoreScenarios, id = S && S.shown ? S.shown() : 'base', A = window.__scoreApi; if (id && id !== 'base') return { id, name: ((S.list() || []).find((s) => s.id === id) || {}).name || '' };
     return A && A.edited && A.edited() ? { id: 'edits', name: '' } : null;
   };
-  /* where the observed share comes from: {default, other: {level: [hexagons, whole ones of any resolution]}} of share_level.json (transitlos.web.share_level) */
-  const dir = () => (window.NATION_CFG ? NATION_CFG.area : String(CFG.scoring || '').replace(/[^/]*$/, '')); let levels = null;
-  async function sourceLevel(ctx) {
-    if (!levels) levels = fetch(dir() + 'share_level.json').then((r) => (r.ok ? r.json() : null)).then((d) => { if (!d) return null; const at = new Map(); Object.entries(d.other || {}).forEach(([name, c]) => c.forEach((x) => at.set(x, name))); return { d, at }; }).catch(() => null);
-    const L = await levels; if (!L) return ''; let c = ctx.cell; if (!c && ctx.geometry) { const q = middle(ctx.geometry); c = q && h3.latLngToCell(q[1], q[0], 9); } if (!c) return L.d.default;
-    for (let r = Math.min(9, h3.getResolution(c)); r >= 4; r--) { const v = L.at.get(h3.cellToParent(c, r)); if (v) return v; } const mid = h3.getResolution(c) < 9 ? L.at.get(h3.cellToCenterChild(c, 9)) : null; return mid || L.d.default;
+  /* the survey areas of the observed shares (survey_areas/, transitlos.web.survey_areas): per res-5 cell {areas: {i: [level, name, observed, walk, walk kind, res-10 cells, {scoring: level of service}, survey year]}, cells: {i: [hexagons]}} */
+  const dir = () => (window.NATION_CFG ? NATION_CFG.area : String(CFG.scoring || '').replace(/[^/]*$/, '')), blocks = new Map(); let listed = null;
+  const getJson = (f) => fetch(dir() + 'survey_areas/' + f + '.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const blockList = () => listed || (listed = getJson('index').then((d) => new Set(d || [])));
+  const block = (id) => { if (!blocks.has(id)) blocks.set(id, getJson(id).then((d) => { if (!d) return null; const at = new Map(); Object.entries(d.cells).forEach(([i, c]) => c.forEach((x) => at.set(x, i))); return { areas: d.areas, at }; })); return blocks.get(id); };
+  const ringsOf = (g) => (!g ? [] : g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []);
+  /* the cells of the clicked shape, at most about 2000: [their resolution, cells] */
+  function shapeCells(ctx) {
+    if (ctx.cell) { const r = h3.getResolution(ctx.cell); if (r >= 10) return [10, [h3.cellToParent(ctx.cell, 10)]]; const t = Math.min(10, r + 3); return [t, h3.cellToChildren(ctx.cell, t)]; }
+    const P = ringsOf(ctx.geometry); if (!P.length) return [10, []]; let km2 = 0;
+    P.forEach((p) => { const o = p[0]; let a = 0; for (let i = 0, j = o.length - 1; i < o.length; j = i++) a += o[j][0] * o[i][1] - o[i][0] * o[j][1]; km2 += Math.abs(a) / 2 * 12321 * Math.cos(o[0][1] * Math.PI / 180); });
+    let t = 10; while (t > 5 && km2 / (0.01505 * 7 ** (10 - t)) > 2000) t--;
+    const out = new Set(); P.forEach((p) => h3.polygonToCells(p, t, true).forEach((c) => out.add(c)));
+    if (!out.size) { const o = P[0][0], n = o.length; out.add(h3.latLngToCell(o.reduce((s, q) => s + q[1], 0) / n, o.reduce((s, q) => s + q[0], 0) / n, t)); }
+    return [t, [...out]];
   }
-  const middle = (g) => { const R = g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates.reduce((a, b) => (b[0].length > a[0].length ? b : a))[0] : null; if (!R) return null; let x = 0, y = 0; R.forEach((p) => { x += p[0]; y += p[1]; }); return [x / R.length, y / R.length]; };
+  const areaOf = (B, c) => { for (let r = 10; r >= 5; r--) { const v = B.at.get(h3.cellToParent(c, r)); if (v !== undefined) return v; } return null; };
+  /* {main: the area with most of the shape, one: it holds most of the surveyed part, same: it is the shape}; null without a survey there */
+  async function surveyOf(ctx) {
+    const has = await blockList(); if (!has.size) return null; const [t, cells] = shapeCells(ctx), at = cells.map((c) => h3.cellToCenterChild(c, 10)), ids = [...new Set(at.map((c) => h3.cellToParent(c, 5)))].filter((b) => has.has(b));
+    if (!ids.length) return null; if (ids.length > 12) return { one: false };
+    const B = new Map(await Promise.all(ids.map(async (b) => [b, await block(b)]))), found = new Map(); let total = 0, main = null;
+    at.forEach((c) => { const b = B.get(h3.cellToParent(c, 5)), i = b && areaOf(b, c); if (i == null) return; let f = found.get(i); if (!f) found.set(i, (f = { i, n: 0, a: b.areas[i] })); f.n++; total++; if (!main || f.n > main.n) main = f; });
+    if (!main) return null; const [level, name, observed, walk, kind, size, los, year] = main.a, common = main.n * 7 ** (10 - t);
+    return { main: { i: main.i, level, name, observed, walk, kind, los, year }, one: main.n / total >= 0.7, same: main.n / cells.length >= 0.8 && common / size >= 0.8 };
+  }
+  /* mean level of service of a survey area under the scoring on show: the baked one, or for a Custom score that of the live cells of a city; null if there is none */
+  async function areaLevel(area) {
+    const A = window.__scoreApi, name = window.NATION_CFG && A && A.presetName ? A.presetName() : window.__scorePresetName ? window.__scorePresetName() : 'Fit';
+    if (name !== 'Custom') return area.los[name] === undefined ? null : area.los[name];
+    const S = window.__scoreScenarios; if (window.NATION_CFG || !S || !A) return null; const D = await A.load().catch(() => null); if (!D || !D.vR) return null;
+    const mine = new Set();
+    for (const b of await blockList()) { const B = await block(b); if (!B) continue;
+      B.at.forEach((i, c) => { if (i !== area.i) return; const r = h3.getResolution(c); (r > D.R ? [h3.cellToParent(c, D.R)] : h3.cellToChildren(c, D.R)).forEach((k) => { const n = D.vR.get(k); if (n !== undefined) mine.add(n); }); }); }
+    if (!mine.size) return null; const los = await S.scoresOf('base'); let s = 0, w = 0; mine.forEach((c) => { const p = D.pop[c] > 0 ? D.pop[c] : 1e-6; s += p * los[c]; w += p; }); return s / w;
+  }
   const inRing = (x, y, ring) => { let ins = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; } return ins; };
   /* [base, scenario]: the people-weighted level of service of a hexagon or a census polygon of a city, both under the scoring on show */
   async function scenarioLevels(ctx, scn) {
@@ -280,7 +310,8 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
     if (scn.id === 'edits') { const v = ctx.cell && window.__scoreCellValue(ctx.cell, h3.getResolution(ctx.cell)); return v ? [v.base, v.score] : null; }
     return [mean(await S.scoresOf('base')), mean(await S.scoresOf(scn.id))];
   }
-  const link = async () => { try { const s = (await (await fetch(CFG.scoring)).json()).scorings || {}, sel = document.getElementById('scorePreset'), n = sel && sel.selectedOptions[0] ? sel.value + ' ' + sel.selectedOptions[0].textContent : ''; return ((/Literature/.test(n) ? s.Literature : s.Fit) || {}).share_mapping || null; } catch (e) { return null; } };
+  const link = async () => { try { const N = window.NATION_CFG, A = window.__scoreApi, sel = document.getElementById('scorePreset'), n = N ? (A && A.presetName ? A.presetName() : '') : sel && sel.selectedOptions[0] ? sel.value + ' ' + sel.selectedOptions[0].textContent : '';
+    const s = N ? Object.fromEntries(((A && A.baked && A.baked()) || []).map((p) => [p.name, p])) : CFG.scoring ? (await (await fetch(CFG.scoring)).json()).scorings || {} : {}; return ((/Literature/.test(n) ? s.Literature : s.Fit) || {}).share_mapping || null; } catch (e) { return null; } };
   let linkP = null, linkOf; const est = (m, los) => window.__potEstShare(los, 0, m);   // stats_potential.js
   window.__cellPopupExtra = async function (ctx, el) {
     const root = el && el.querySelector('.mcx'); if (!root) return; el.classList.add('mc'); el.style.maxWidth = 'none'; shell().drop();
@@ -296,24 +327,44 @@ html.mapdark .mc .maplibregl-popup-content{filter:invert(.92) hue-rotate(180deg)
         list.innerHTML = axis(S) + sets.filter((s) => s[1].length).map(([g, ks]) => '<div class="g">' + g + '</div>' + ks.sort((a, b) => String(lab[a]).localeCompare(String(lab[b]))).map((k) => '<div class="d"><span class="n" title="' + esc(lab[k] || k) + '">' + esc(lab[k] || k) + '</span><span class="v">' + fmt(k) + '</span>' + dot(S ? S.pct(k, row[k]) : null) + '</div>').join('')).join(''); };
       box.innerHTML = '<div style="height:8px"></div><input type="search" placeholder="Search..."><div></div>'; const inp = box.querySelector('input'), list = box.lastChild; inp.addEventListener('input', () => draw(inp.value.trim().toLowerCase())); draw('');
     });
-    const sel = (document.getElementById('scorePreset') || {}).value; if (!linkP || linkOf !== sel) { linkP = link(); linkOf = sel; } const rk = REAL.find((k) => ok(row[k])), real = rk ? frac(row[rk]) : null, m = await linkP, scn = scenario(), at = await sourceLevel(ctx);
-    const line = (t, v, sub) => '<div class="f" style="grid-template-columns:104px 1fr ' + (sub && sub[0] ? '80px' : '38px') + '"><span>' + t + (sub && sub[1] ? '<small style="display:block;font-size:10.5px;opacity:.7;line-height:1.2">' + esc(sub[1]) + '</small>' : '') + '</span>' + MS.bar(v) + '<em style="white-space:nowrap">' + pct(v) + (sub && sub[0] ? ' ' + sub[0] : '') + '</em></div>';
+    const sel = (document.getElementById('scorePreset') || {}).value; if (!linkP || linkOf !== sel) { linkP = link(); linkOf = sel; } const rk = REAL.find((k) => ok(row[k])), real = rk ? frac(row[rk]) : null, m = await linkP, scn = scenario(), survey = await surveyOf(ctx);
+    const main = survey && survey.one ? survey.main : null, areaLos = main && !scn && m ? await areaLevel(main) : null;
+    const small = (t) => '<small style="display:block;font-size:10.5px;opacity:.7;line-height:1.2">' + esc(t) + '</small>', cols = (w) => '<div class="f" style="grid-template-columns:92px 1fr ' + w + '">';
+    const line = (t, v, sub) => cols(sub && sub[0] ? '80px' : '38px') + '<span>' + t + (sub && sub[1] ? small(sub[1]) : '') + '</span>' + MS.bar(v) + '<em style="white-space:nowrap">' + pct(v) + (sub && sub[0] ? ' ' + sub[0] : '') + '</em></div>';
+    const seen = (y) => 'Observed' + (y ? '</span> <span>(' + esc(y) + ')' : '');   // the word on its own, for the translation
     const MS = window.__modeSplit, wk = WALKED.find((k) => ok(row[k[0]])); MS.style();
     /* the bus and the car at the ends of the bar: the two parts of the trips it is full with; walking under it, on its own: a part of all trips */
-    const ends = '<div class="f" style="grid-template-columns:104px 1fr 38px;min-height:18px"><span></span><span style="display:flex;justify-content:space-between">' + MS.bus + MS.car + '</span><em></em></div>';
-    const foot = !wk ? '' : '<div class="f" style="grid-template-columns:104px 1fr 38px;margin-top:7px;padding-top:7px;border-top:1px solid rgba(110,125,145,.22)"><span>' + wk[1] + '<small style="display:block;font-size:10.5px;opacity:.7;line-height:1.2">Share of all trips</small>' + (at ? '<small style="display:block;font-size:10.5px;opacity:.7;line-height:1.2">' + esc(at) + '</small>' : '') + '</span><span>' + MS.thin(frac(row[wk[0]])) + '</span><em>' + pct(frac(row[wk[0]])) + '</em></div>';
-    const put = (h) => { if (root.isConnected && (h || foot)) root.querySelector('.share').innerHTML = sect('Transit share', h ? '<div style="font-size:11px;opacity:.7;margin:-4px 0 5px">Share of motorized trips</div>' + ends + h + foot : foot); }, change = (a, b) => { const d = 100 * (b - a); return '<span style="color:' + (d > 0.05 ? '#1a7f45' : d < -0.05 ? '#b3261e' : 'inherit') + '">(' + (d >= 0.05 ? '+' : d <= -0.05 ? '−' : '') + Math.abs(d).toFixed(1) + ')</span>'; };
+    const ends = cols('38px').replace('">', ';min-height:18px">') + '<span></span><span style="display:flex;justify-content:space-between">' + MS.bus + MS.car + '</span><em></em></div>';
+    const walked = (label, v, at) => cols('38px').replace('">', ';margin-top:7px;padding-top:7px;border-top:1px solid rgba(110,125,145,.22)">') + '<span>' + label + small('Share of all trips') + (at ? small(at) : '') + '</span><span>' + MS.thin(v) + '</span><em>' + pct(v) + '</em></div>';
+    const caption = '<div style="font-size:11px;opacity:.7;margin:-4px 0 5px">Share of motorized trips</div>' + ends;
+    const chip = (t) => '<span style="font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:9px;background:rgba(110,125,145,.22);white-space:nowrap">' + esc(t) + '</span>';
+    const card = (level, name, h, light) => '<div class="ar" style="border-radius:9px;padding:7px 9px 8px;margin-top:6px;' + (light ? 'background:rgba(110,125,145,.09)' : 'border:1px solid rgba(110,125,145,.45)') + '"><div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">' + chip(level) + (name ? '<b style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(name) + '</b>' : '') + '</div>' + h + '</div>';
+    /* the clicked shape: its level and name */
+    const title = (root.querySelector('.h b') || {}).textContent || '', cut = String(ctx.title || '').indexOf(':'), shape = ctx.cell ? ['Hexagon', ''] : cut > 0 ? [ctx.title.slice(0, cut).replace(/^\p{L}/u, (c) => c.toUpperCase()), ctx.title.slice(cut + 1).trim()] : ['', title];
+    const put = (h) => { if (root.isConnected && h) root.querySelector('.share').innerHTML = sect('Transit share', h); };
+    const change = (a, b) => { const d = 100 * (b - a); return '<span style="color:' + (d > 0.05 ? '#1a7f45' : d < -0.05 ? '#b3261e' : 'inherit') + '">(' + (d >= 0.05 ? '+' : d <= -0.05 ? '−' : '') + Math.abs(d).toFixed(1) + ')</span>'; };
     if (scn) {   // a scenario or an edited network: what the base predicts, what the scenario does and the change
-      const draw = (a, b) => put((ok(a) ? line('Base', a, ['', 'Predicted']) : '') + (ok(b) ? line('Scenario', b, [ok(a) ? change(a, b) : '', scn.name]) : ''));
+      const foot = wk ? walked(wk[1], frac(row[wk[0]]), survey && survey.main && survey.main.level) : '';
+      const draw = (a, b) => { const h = (ok(a) ? line('Base', a, ['', 'Predicted']) : '') + (ok(b) ? line('Scenario', b, [ok(a) ? change(a, b) : '', scn.name]) : ''); put(h ? caption + h + foot : foot); };
+      draw(null, null);
       if (row.__share) { draw(row.__shareBase, null); row.__share.then((v) => { if (v == null) return; row.predicted_transit_share = v; draw(row.__shareBase, v); }); }
       else if (m) scenarioLevels(ctx, scn).then((v) => { if (v) draw(est(m, v[0]), est(m, v[1])); });
     } else {
-      const e = m && ok(row.level_of_service) ? est(m, +row.level_of_service) : ok(row.predicted_transit_share) ? +row.predicted_transit_share : null, draw = (e) => put((ok(real) ? line('Observed', real, ['', at]) : '') + (ok(e) ? line('Predicted', e) : ''));
-      draw(e); if (row.__share) row.__share.then((v) => { if (v == null) return; row.predicted_transit_share = v; draw(v); });   // under a scoring that the page works out
+      const predicted = m && ok(row.level_of_service) ? est(m, +row.level_of_service) : ok(row.predicted_transit_share) ? +row.predicted_transit_share : null;
+      const pred = (v) => (ok(v) ? line('Predicted', v) : '');
+      const draw = (e) => {
+        if (main) {
+          const own = card(main.level, main.name, (ok(main.observed) ? line('<span>' + seen(main.year) + '</span>', main.observed) : '') + pred(ok(areaLos) ? est(m, areaLos) : null) + (ok(main.walk) ? walked(main.kind === 'active' ? 'Walking and cycling' : 'Walking', main.walk) : ''));
+          return put(caption + own + (survey.same || !ok(e) ? '' : card(shape[0], shape[1], pred(e), true)));
+        }
+        const h = (ok(real) ? line('<span>' + seen((window.SCORE_CFG || window.NATION_CFG || {}).shareYear) + '</span>', real) : '') + pred(e) + (wk ? walked(wk[1], frac(row[wk[0]])) : '');
+        put(h ? caption + card(shape[0], shape[1], h, !survey && !ok(real)) : '');
+      };
+      draw(predicted); if (row.__share) row.__share.then((v) => { if (v == null) return; row.predicted_transit_share = v; draw(v); });   // under a scoring that the page works out
     }
     if (ctx.cell && window.__uSample && __uSample.reach) {
       const R = await __uSample.reach(ctx.cell).catch(() => null), N = R && R.length ? await stopsOf(ctx.cell).catch(() => null) : null; if (!N || !root.isConnected) return;
-      root.querySelector('.reach').innerHTML = sect('Best stops from here', '<div class="sh"><span></span><span>Headway</span><span>Speed</span><span>Walk</span><span>Score</span></div>' + R.slice(0, 3).map((x, i) => '<button class="sb" type="button" data-i="' + i + '"><span class="n">' + esc(pretty(N.names[x.stop]) || 'Stop') + '</span><span class="w"><span class="md"><span class="on">' + (NAME[MODES[x.mode]] || '') + '</span></span>' + (x.share >= 0.005 && x.share < 0.995 ? '<span>' + ofPeople(x.share) + '</span>' : '') + '</span><span class="v">' + (x.h > 0 ? short(x.h) : '') + '</span><span class="v">' + (x.v > 0 ? Math.round(x.v) + ' km/h' : '') + '</span><span class="v">' + Math.max(10, Math.round(x.dist / 10) * 10) + ' m</span><span class="q" style="background:' + blue(x.score) + ';color:' + ink(blue(x.score)) + '">' + Math.round(x.score) + '</span></button>').join(''));
+      root.querySelector('.reach').innerHTML = sect('Best stops from here', '<div class="sh"><span></span><span>Headway</span><span>Speed</span><span>Walk</span><span>Score</span></div>' + R.slice(0, 3).map((x, i) => '<button class="sb" type="button" data-i="' + i + '"><span class="n">' + esc(pretty(N.names[x.stop]) || 'Stop') + (x.share >= 0.005 && x.share < 0.995 ? ' <span style="font-weight:400;font-size:11.5px;opacity:.8">' + ofPeople(x.share) + '</span>' : '') + '</span><span class="w"><span class="md"><span class="on">' + (NAME[MODES[x.mode]] || '') + '</span></span></span><span class="v">' + (x.h > 0 ? short(x.h) : '') + '</span><span class="v">' + (x.v > 0 ? Math.round(x.v) + ' km/h' : '') + '</span><span class="v">' + Math.max(10, Math.round(x.dist / 10) * 10) + ' m</span><span class="q" style="background:' + blue(x.score) + ';color:' + ink(blue(x.score)) + '">' + Math.round(x.score) + '</span></button>').join(''));
       root.querySelectorAll('.reach .sb').forEach((b) => b.addEventListener('click', () => { const q = N.at(R[+b.dataset.i].stop); let best = null, bd = 0.003; for (const k of records()) { const d = Math.hypot((k.lon - q[0]) * 0.75, k.lat - q[1]); if (d < bd) { bd = d; best = k; } } if (best) stopCard(best, [best.lon, best.lat]); }));
       fit({ getElement: () => (el.isConnected ? el : null) });
     }

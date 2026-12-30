@@ -31,7 +31,7 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
   var ABS_TO_REL = __ABS_TO_REL__;
   var SKIP = {h3_cell: 1, geometry: 1, county: 1, place: 1, GEOID: 1, geoid: 1, geo_id: 1, _i: 1, level_of_service: 1, population: 1};
   var K = window.FancyMaps.popup.kit, esc = K.esc;
-  function highlight(cell, geometry) { K.highlight(window.__mainMap, cell, geometry); }
+  function highlight(cell, geometry, tiles) { K.highlight(window.__mainMap, cell, geometry, {tiles: tiles}); }
   var one = K.single({maxWidth: '640px', className: 'cellPopup', onClose: function() { highlight(null); }});
   function fmt(v, key) { return K.number(v, key, window.__shapePopupNum); }
   function labelsFor(keys) {
@@ -42,12 +42,12 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
 
   var GROUPS = [
     ['Access & population', /density|^pop_|residents|area_m2/i],
-    ['Jobs & economy', /job|worker|labor|unemploy|income|poverty|rent|business|employ|commut|vehicle|building|wage/i],
+    ['Workplaces & economy', /job|worker|labor|unemploy|income|poverty|rent|business|employ|commut|vehicle|building|wage/i],
     ['Households & housing', /household|housing|owner|renter|tenure/i],
     ['Education', /educat|school|degree|bachelor/i],
     ['Demographics', /male|female|age|under18|over65|adult|white|black|asian|native|hispanic|race|born|urban|children|elderly|population/i]
   ];
-  // Commuting is matched before the generic jobs pattern so "Car commuters" lands in its own group.
+  // Commuting is matched before the generic workplaces pattern so "Car commuters" lands in its own group.
   GROUPS.splice(1, 0, ['Commuting', /commut|transit|walk|bike|car_|drive|travel/i]);
   function groupOf(key) {
     for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i][1].test(key)) return GROUPS[i][0];
@@ -67,6 +67,16 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
   // the columns a lean census level keeps out of its tiles (transitlos.map.build.census_attrs) come from small files, by the crc32 of the polygon's id
   var late = K.lateColumns('results/census_attrs');
 
+  // the area of the statistics (the Area selector): polygons take their percentile among its cells; counts have none (a cell is not a polygon)
+  var AREA_NAMES = {metro: 'UN metro area', official: 'Region', municipality: 'Municipality', core: 'UN urban core'};
+  function areaScope() {
+    var nat = !!window.__scopeData, k = window.__currentArea || 'metro', d = null;
+    try { d = nat ? window.__scopeData('metro') : window.__getStatsData(k); } catch (e) {}
+    if (!d) return null;
+    return {name: nat ? window.__scopeLabel('metro') : AREA_NAMES[k], pct: function(c, v) {
+      return d[c] && /_share|_rate|density|per_km2|per_capita|mean|median|^level_of_service|age|gini|index|ratio/i.test(c) ? window.__pctInArray(d[c], v) : null; }};
+  }
+
   function featureCtx(map, f, lng, lat) {
     var sl = f.sourceLayer || (f.layer && f.layer['source-layer']) || '', props = f.properties || {}, m = /^h3_res(\d+)$/.exec(sl);
     if (m) {
@@ -83,12 +93,12 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
     }
     var gid = props.GEOID || props['_census_' + level + '_GEOID'] || '', label = LEVEL_NAMES[level] || level;
     var nm = props.name || props.NAME || props.NAMELSAD || (window.__geoNameOf && gid ? window.__geoNameOf(level, gid) : '') || gid || '';
-    var view = K.viewScope(map, 'census_' + level, (LEVEL_NAMES[level] || level).toLowerCase() + 's' + ' in view', {id: function(g) { return g.properties.GEOID || g.id || ''; }});
-    return {cell: null, layer: 'census_' + level, gid: gid, row: props, scopes: [view], geometry: geom, title: label + (nm ? ': ' + nm : ''), subtitle: gid ? 'ID ' + gid : label};
+    var area = areaScope();
+    return {cell: null, layer: 'census_' + level, gid: gid, row: props, scopes: area ? [area] : [], geometry: geom, tiles: gid && f.source ? {source: f.source, layer: 'census_' + level, key: props.GEOID ? 'GEOID' : '_census_' + level + '_GEOID', value: gid} : null, title: label + (nm ? ': ' + nm : ''), subtitle: gid ? 'ID ' + gid : label};
   }
 
   // ---- the card: header, level of service, key figures, the scenarios and every statistic ----
-  var PICK = [['density', /^(pop_density|population_per_km2_buffer_(1|2)km|population_per_km2)$/, 'People / km²'], ['jobs', /^pop_jobs_density$/, 'Jobs + people / km²'], ['jobs2', /^jobs?_(per_km2|density)$/, 'Jobs / km²'],
+  var PICK = [['density', /^(pop_density|population_per_km2_buffer_(1|2)km|population_per_km2)$/, 'People / km²'], ['workplaces', /^workplaces?_(per_km2|density)$/, 'Workplaces / km²'],
     ['income', /median_.*income|income_median|household_income/, 'Income'], ['poverty', /^poverty_share$|poverty/, 'Poverty'], ['car', /car.*share|commut.*car|drive.*share|no_vehicle|zero_vehicle/, 'Car'],
     ['transit', /transit.*share|share.*transit|public_transport/, 'Transit use'], ['rent', /rent.*share|renter/, 'Renters'], ['uni', /university_share|bachelor|degree/, 'Degree']];
   function ramp(v) { if (typeof window.__scoreRamp === 'function') { try { return window.__scoreRamp(v); } catch (e) {} } var t = Math.max(0, Math.min(1, v / 100)); return 'hsl(' + Math.round(t * 120) + ',70%,45%)'; }
@@ -130,8 +140,6 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
   function addLate(fc, opts, popup, seq) {   // a lean census level: the other columns arrive and the popup is drawn again
     late.get(fc.layer, fc.gid).then(function(extra) {
       if (!extra || !one.current(seq) || one.popup() !== popup) return;
-      var q = (late.index()[fc.layer] || {}).q;   // bars for every column: percentiles among all polygons of the level
-      if (q) fc.scopes = (fc.scopes || []).concat([K.quantileScope(q, 'all ' + (fc.title || '').split(':')[0].toLowerCase() + 's')]);
       var row = {}; Object.keys(fc.row).forEach(function(k) { row[k] = fc.row[k]; }); Object.keys(extra).forEach(function(k) { if (row[k] == null) row[k] = extra[k]; });
       var was = popup.getElement().querySelector('.cpTableWrap'), open = !!(was && was.style.display !== 'none');
       fc.row = row; popup.setHTML(render(fc, {expanded: open || opts.expanded, title: opts.title}));
@@ -140,9 +148,11 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
     });
   }
   function present(map, lngLat, ctx, opts) {
+    var area = ctx.cell && !window.__scopeData ? areaScope() : null;   // a cell file without the area's table: the statistics of the area
+    if (area && !(ctx.scopes || []).some(function(s) { return s.name === area.name; })) ctx.scopes = [area].concat(ctx.scopes || []);
     K.addStyle('cellPopupStyle', K.CSS);
     var popup = one.show(map, lngLat, render(ctx, opts));
-    highlight(ctx.cell, ctx.geometry);
+    highlight(ctx.cell, ctx.geometry, ctx.tiles);
     extras(ctx, popup);
     K.wire(popup.getElement(), toggleLabel);
     return popup;
@@ -218,7 +228,7 @@ CITY_PROVIDER_JS = r"""
       var live = window.__scoreCellValue && window.__scoreCellValue(o.cell, 9);
       if (live && 'level_of_service' in o.row) o.row.level_of_service = live.score;
       var NAMES9 = {metro: 'UN metro area', official: 'Region', municipality: 'Municipality', core: 'UN urban core'}, kinds = [], scopes = [];
-      ['metro', 'official', 'municipality', 'core'].forEach(function(k) { if (o.ids[k]) kinds.push(k); });
+      [window.__currentArea, 'metro', 'official', 'municipality', 'core'].forEach(function(k) { if (o.ids[k] && kinds.indexOf(k) < 0) kinds.push(k); });   // the area on show first
       return Promise.all(kinds.map(function(k) { return P.q(k + '_' + o.ids[k]); }).concat([world9P])).then(function(tabs) {
         kinds.forEach(function(k, i) { var t = tabs[i]; if (t) scopes.push({name: NAMES9[k], pct: function(c, v) { return t[c] ? window.__pctInQuantiles(t[c], v) : null; }}); });
         scopes.push({name: 'All places', pct: function(c, v) { return world9 && world9[c] ? window.__pctInQuantiles(world9[c], v) : null; }});
@@ -292,9 +302,16 @@ def refresh_popup(page: str) -> str:
 
 
 def _with_popup_parts(page: str) -> str:
-    """A page baked before the shared popup parts gets them ahead of its cell popup (the map cards use them)."""
+    """The page with the current shared popup parts ahead of its cell popup (the map cards use them): an older copy is replaced."""
+    parts, kit, end = "".join(shared_parts("popup")), "var K = P.kit = {};", "\n})(typeof window !== 'undefined' ? window : globalThis);"
+    k = page.find(kit)
+    if k >= 0:
+        a, b = page.rfind("(function (root) {", 0, k), page.index(end, k) + len(end)
+        c = page.rfind("/* Popup parts: FancyMaps.popup.kit.", 0, a)
+        new = "" if page.find(kit, b) >= 0 else parts.strip()      # the provider of the cell popup may bring its own, current one
+        return page[:a if c < 0 or a - c > 400 else c] + new + page[b:].lstrip("\n" if not new else "")
     at = page.find("  if (window.__openCellPopup) return;")
     start = page.rfind("(function() {", 0, at) if at >= 0 else -1
-    if start < 0 or "var K = P.kit = {};" in page:
+    if start < 0:
         return page
     return page[:start] + "".join(shared_parts("popup")) + page[start:]

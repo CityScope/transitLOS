@@ -8,7 +8,7 @@
   async function read() {
     const [meta, md, hh, vv, np] = await Promise.all([fetch(CFG.area + 'meta.json').then((r) => r.json()), get('stop_mode.bin', Int8Array), get('stop_h.bin', Float32Array), get('stop_v.bin', Float32Array), get('stop_np.bin', Int32Array)]);
     meta.build_params = api.baked().find((p) => p.name === CFG.editor.built).params;   // the scoring that chose the services kept at each station
-    return { path: CFG.area, meta, md, hh, vv, np, S: meta.S, P: meta.P, nc: 0, ss: null, editOptions: { gz: true, parts: true, clip: CFG.editor.clip } };
+    return { path: CFG.area, meta, md, hh, vv, np, S: meta.S, P: meta.P, nc: 0, ss: null, editOptions: { gz: true, parts: true } };
   }
   /* the value of the network of every area with the edits: the rows of the ranking, of which the top bar, the scenarios and the investment are made (score_costs.js: what a line changes, by municipality) */
   let wanted = 0;

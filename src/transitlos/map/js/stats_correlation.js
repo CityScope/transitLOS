@@ -24,7 +24,7 @@ var __corCache = {};
 function __corAgainst(area, target) {
   var data = getStatsData(area, __mainScenario('cor')) || {}, key = area + '|' + target + '|' + __mainScenario('cor') + '|' + (window.__statsVersion || 0);   // the version moves with the scoring on show
   if (__corCache[key]) return __corCache[key];
-  var w = data.population, df = ['population_per_km2_buffer_3km', 'pop_jobs_density', 'jobs_and_population_density', 'population_density'].filter(function(f) { return data[f]; })[0];
+  var w = data.population, df = ['population_per_km2_buffer_3km', 'pop_workplaces_density', 'workplaces_and_population_density', 'population_density'].filter(function(f) { return data[f]; })[0];
   var rows = __corRows(data, target, __byColumns(area), w, df);
   return rows ? (__corCache[key] = rows) : null;
 }
@@ -88,7 +88,7 @@ function renderCorrelation() {
     vars = d.variables.filter(function(v) { return other[v.name] && window.__compareHas('cor', v.name); });
     if (!vars.length) { sum.innerHTML = ''; host.innerHTML = '<div style="padding:8px;color:#666;">No census variable in common.</div>'; return; }
   } else d2 = null;
-  if (!window.__extendedCensus && window.__colVisible && !(d2 && window.__comparePlace('cor'))) vars = vars.filter(function(v) { return v.name === 'jobs_density' || window.__colVisible(v.name); });   // simplified census (and always the density of jobs): its columns only (one radius per source, the left / right / other blocs instead of the parties ...)
+  if (!window.__extendedCensus && window.__colVisible && !(d2 && window.__comparePlace('cor'))) vars = vars.filter(function(v) { return v.name === 'workplaces_density' || window.__colVisible(v.name); });   // simplified census (and always the density of workplaces): its columns only (one radius per source, the left / right / other blocs instead of the parties ...)
   var m0 = (document.getElementById('corMeasureSelect') || {}).value || 'local';   // biggest effect first (unsigned), by the measure on show
   var eff = function(v) { var x = m0 === 'gain' ? v.gain : m0 === 'influence' ? v.influence : (v.local_influence ? v.local_influence[1] : v.influence); return x == null || !isFinite(x) ? -1 : Math.abs(x); };
   vars = vars.slice().sort(function(a, b) { return eff(b) - eff(a); });

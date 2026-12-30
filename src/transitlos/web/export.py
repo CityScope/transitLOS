@@ -5,7 +5,7 @@
 writes   meta.json                 sizes, bbox, the default ScoreParams (JSON), the shape catalog, the names of the census count columns
          stop_{mode,h,v,np}.bin    station profiles  int8 / float32 / float32 [S*P], int32 [S];   stop_lonlat.bin float32 [S*2]
          cell_station.bin, cell_dist.bin   int32 [nc*K], uint16 [nc*K]
-         cell_counts.bin           float32 [nc*ncol]: census counts of each cell (population, jobs, ...), the numbers summed per winning stop
+         cell_counts.bin           float32 [nc*ncol]: census counts of each cell (population, workplaces, ...), the numbers summed per winning stop
          cell_geom.bin             float32 [nc*14]: centre then 6 vertices, lon,lat (the demo viewer draws these; a production map gets geometry from tiles)
          viewer.html, score.js, editor.js, glmap.js copied from frontend/
 """

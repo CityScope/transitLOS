@@ -50,7 +50,7 @@
         (known(r) ? bar(r) : '<span style="padding-left:8px">' + (r.n >= FEW ? 'Too uncertain' : 'No data') + '</span>') + '</span><b style="text-align:right">' + (known(r) ? num(r.value) : '') + '</b></div>').join('') + none.map((n) => '<div style="' + grid + 'min-height:26px;opacity:.6"><span>' + n + '</span><span>No data</span><span></span></div>').join('') +
       '<div style="' + grid + 'font-size:10.5px;opacity:.75"><span></span><span style="position:relative;height:15px">' + ticks.map((v) => '<span style="position:absolute;left:' + px(v) + '%;transform:translateX(-50%)">' + v + '</span>').join('') + '</span><span></span></div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;opacity:.8;margin-top:2px"><span><i style="display:inline-block;width:16px;height:2px;background:currentColor;vertical-align:middle;margin-right:5px"></i><span>90% range</span></span>' +
-      '<span><i style="display:inline-block;height:12px;border-left:2px dotted currentColor;vertical-align:middle;margin-right:5px"></i><span>Prediction</span></span></div></div>';
+      '<span><i style="display:inline-block;height:12px;border-left:2px dotted currentColor;vertical-align:middle;margin-right:5px"></i><span>Model</span></span></div></div>';
     el.appendChild(box);
   }
   root.ShareResponse = { slope, known }; root.__shareResponse = show;

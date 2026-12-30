@@ -13,7 +13,7 @@
       if (v == null || !isFinite(v)) return '–';
       const a = Math.abs(v), s = v < 0 ? '-' : '';
       if (M.mode === 'income') return s + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e8 ? 0 : 1) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(0) + 'k' : a >= 100 ? a.toFixed(0) : a >= 1 ? String(+a.toFixed(1)) : String(+a.toPrecision(2)));
-      return s + '$' + (a >= 1e9 ? (a / 1e9).toFixed(2) + 'G' : a >= 1e6 ? (a / 1e6).toFixed(a >= 1e8 ? 0 : 1) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k' : a >= 1e3 ? a.toFixed(0).replace(/(\d)(\d{3})$/, '$1,$2') : a.toFixed(0));
+      return s + '$' + (a >= 1e9 ? +(a / 1e9).toPrecision(3) + 'G' : a >= 1e6 ? (a / 1e6).toFixed(a >= 1e8 ? 0 : 1) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'k' : a >= 1e3 ? String(+a.toPrecision(3)).replace(/(\d)(\d{3})$/, '$1,$2') : a.toFixed(0));
     },
     usd(ppp, p) { const m = M.mult(p); return ppp == null || m == null ? '–' : M.fmt(ppp * m); },
     real(usd, p) { p = p || M.me || {}; return M.usd(usd == null ? null : usd / (p.price_level > 0 ? p.price_level : 1), p); },   // a cost in market USD (vehicle prices): back to PPP first

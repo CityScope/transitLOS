@@ -198,8 +198,11 @@ def _hexagon_circle_levels(_apply_zoom_bands: Callable, _level_frame: Callable, 
     # --- "hexagons" shape: h3 polygons colored/opacity'd by poly_style ---
     gh_hex = GeoHierarchy(crs=4326)
     for res in resolutions:
-        gh_hex.add_level(f"h3_{res}", empty_cells.add(_level_frame(h3_by_resolution[res], "h3_cell"), None if skip_tile_build else empty, res), id_col="h3_cell", agg=Max())
+        gh_hex.add_level(f"h3_{res}", _level_frame(h3_by_resolution[res], "h3_cell"), id_col="h3_cell", agg=Max())
     hex_map = HierarchyMap(gh_hex, levels=resolutions_levels, tiles_dir=str(os.path.join(tiles_dir_rel, "hexagons")), use_pmtiles=use_pmtiles, extract_xyz=(renderer == "folium"))
+    for res in resolutions if not skip_tile_build else ():
+        if (more := empty_cells.extra_rows(h3_by_resolution[res], empty, res)) is not None:
+            hex_map.extra_rows[f"h3_{res}"] = more
     for res in resolutions:
         hex_map.configure_level(
             f"h3_{res}",
@@ -276,6 +279,10 @@ def _hexagon_circle_levels(_apply_zoom_bands: Callable, _level_frame: Callable, 
     return named_maps
 
 
+#: always in the tiles: what the circles are sized by
+_DENSITIES = ("pop_workplaces_density", "workplaces_and_population_density", "population_density", "pop_density")
+
+
 def _choose_fields(circle_fields: Optional[List[str]], finest: gpd.GeoDataFrame, h3_by_resolution: Dict[int, gpd.GeoDataFrame], opacity_fields: Optional[List[str]],
         resolutions: List[int], score_col: str) -> Tuple[Optional[List[str]], Optional[str], Dict[str, tuple], Optional[List[str]], Dict[str, tuple], Dict[int, Dict[str, tuple]]]:
     """The columns that colour and size the map, with their domains."""
@@ -314,8 +321,8 @@ def _choose_fields(circle_fields: Optional[List[str]], finest: gpd.GeoDataFrame,
         # rule this filters on.
         # 2026-11-10, explicit user request: share / rate columns are selectable for the circle size too (counts first, then the relative columns).
         circle_fields = list(_canonical_count_fields) + [c for c in _canonical_share_fields if c not in _canonical_count_fields]
-        if not circle_fields and "population" in finest.columns:
-            circle_fields = ["population"]
+        if "population" in finest.columns and "population" not in circle_fields:
+            circle_fields.insert(0, "population")
     if opacity_fields is None:
         # 2026-09-05, explicit user request: "opacity by only allow
         # relative or density columns" -- the complement of `circle_fields`
@@ -383,7 +390,7 @@ def _choose_fields(circle_fields: Optional[List[str]], finest: gpd.GeoDataFrame,
 
 
 def _prepare_build(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], h3_by_resolution: Dict[int, gpd.GeoDataFrame], include_development: bool, out_html: str,
-        stats_by_area: Optional[Dict[str, gpd.GeoDataFrame]], tiles_dir: str) -> Tuple[Any, gpd.GeoDataFrame, bool, bool, str, str, List[int], Tuple[float, float], bool, str]:
+        stats_by_area: Optional[Dict[str, gpd.GeoDataFrame]], tiles_dir: str) -> Tuple[gpd.GeoDataFrame, bool, bool, str, str, List[int], Tuple[float, float], bool, str]:
     """Folders, resolutions and what the inputs offer."""
     out_html_abs = os.path.abspath(out_html)
     out_dir = os.path.dirname(out_html_abs) or "."
@@ -398,11 +405,6 @@ def _prepare_build(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], h3_by
     finest = h3_by_resolution[resolutions[-1]]
     score_domain = (0.0, 100.0)   # level of service and stop score are 0-100 scales: the colours and both legends run over the whole range
     has_census = bool(census_by_level)
-    try:   # the H3 resolution of the statistics grid: the one level whose tiles keep every column
-        import h3 as _h3
-        _stats_res = _h3.get_resolution(str(next(iter(stats_by_area.values()))["h3_cell"].iloc[0])) if stats_by_area else None
-    except Exception:
-        _stats_res = None
     # 2026-09-22, explicit user request: the development ("more housing" /
     # "more transit") overlay must always be drawn from h3 resolution-7
     # cells -- the same resolution `equity_flag` is computed at
@@ -411,11 +413,10 @@ def _prepare_build(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], h3_by
     # census-geometry-preferred path is intentionally unused below.
     has_development_gdf = False
     show_development = include_development and any("equity_flag" in gdf.columns for gdf in h3_by_resolution.values())
-    return _stats_res, finest, has_census, has_development_gdf, out_dir, out_html_abs, resolutions, score_domain, show_development, tiles_dir_rel
+    return finest, has_census, has_development_gdf, out_dir, out_html_abs, resolutions, score_domain, show_development, tiles_dir_rel
 
 
-def _level_helpers(external_tile_writers: Optional[Dict[tuple, Any]], score_col: str, skip_tile_build: bool,
-        _stats_res: Optional[int]) -> Tuple[Callable, Callable, Callable, Callable, Callable, Callable]:
+def _level_helpers(external_tile_writers: Optional[Dict[tuple, Any]], score_col: str, skip_tile_build: bool) -> Tuple[Callable, Callable, Callable, Callable, Callable, Callable]:
     """Popup fields, id, zoom band, level frame and tile writer helpers of one build."""
     def _lean_fields_for(gdf: gpd.GeoDataFrame, fields: list[str]) -> list[str]:
         from . import census_attrs as _ca
@@ -426,7 +427,7 @@ def _level_helpers(external_tile_writers: Optional[Dict[tuple, Any]], score_col:
             tmpl = []
         pc = [c for c in _POPULATION_COLUMN_CANDIDATES if c in gdf.columns]
         dens = next((c for c in ("pop_density", "population_per_km2_buffer_1km", "population_per_km2", "population_density") if c in gdf.columns), None)
-        return _ca.lean_fields(gdf, fields, [score_col, "equity_flag", "h3_cell", *tmpl, *pc], score_col, pc[0] if pc else None, dens)
+        return _ca.lean_fields(gdf, fields, [score_col, "equity_flag", "h3_cell", *tmpl, *pc, *_DENSITIES], score_col, pc[0] if pc else None, dens)
 
     def _popup_fields(gdf: gpd.GeoDataFrame, res: Optional[int] = None) -> list[str]:
         # Every numeric column (all census variables + the access value) --
@@ -452,12 +453,12 @@ def _level_helpers(external_tile_writers: Optional[Dict[tuple, Any]], score_col:
         # user report) now happens once, centrally, in
         # `_numeric_field_candidates` itself -- inherited here for free since
         # `fields` above is seeded from it, rather than re-applied per call site.
-        if res is not None and res != _stats_res:
-            # Every level but the one the statistics are computed on carries a lean property set in its tiles: what the page needs to draw and filter (score, population, the
+        if res is not None:
+            # Every H3 level carries a lean property set in its tiles: what the page needs to draw and filter (score, population, the
             # simplified census, the equity flag) and 10 more columns most correlated with the level of service and 10 with the density. A click reads the full row from the
             # statistics data (or the res-9 popup files).
             fields = _lean_fields_for(gdf, fields)
-        return fields
+        return fields + ["landuse"] if "landuse" in gdf.columns else fields   # the one text column the tiles carry
 
     def _id_col(gdf: gpd.GeoDataFrame) -> str:
         for cand in ("geo_id", "GEOID", "geoid"):
@@ -684,7 +685,7 @@ def build_city_map(
     _ACTIVE_AREAS[:] = [a for a in ("metro", "core", "official", "municipality") if stats_by_area and a in stats_by_area] or ["metro", "core"]
     from fancymaps.map.hierarchy import MultiHierarchyMap
 
-    _stats_res, finest, has_census, has_development_gdf, out_dir, out_html_abs, resolutions, score_domain, show_development, tiles_dir_rel = _prepare_build(census_by_level, h3_by_resolution, include_development, out_html, stats_by_area, tiles_dir)
+    finest, has_census, has_development_gdf, out_dir, out_html_abs, resolutions, score_domain, show_development, tiles_dir_rel = _prepare_build(census_by_level, h3_by_resolution, include_development, out_html, stats_by_area, tiles_dir)
 
     circle_fields, default_circle_field, opacity_field_domains, opacity_fields, radius_field_domains, radius_field_domains_by_res = _choose_fields(circle_fields, finest, h3_by_resolution, opacity_fields, resolutions, score_col)
 
@@ -693,7 +694,7 @@ def build_city_map(
         edges_wgs84 = edges_wgs84.reset_index(drop=True)
         edges_wgs84["edge_id"] = edges_wgs84.index
 
-    _popup_fields, _id_col, _with_id, _apply_zoom_bands, _level_frame, _use_external_writers = _level_helpers(external_tile_writers, score_col, skip_tile_build, _stats_res)
+    _popup_fields, _id_col, _with_id, _apply_zoom_bands, _level_frame, _use_external_writers = _level_helpers(external_tile_writers, score_col, skip_tile_build)
 
     # Delegates to the page-level `__shapePopupHtml` (see `_shape_popup_js`)
     # rather than inlining the popup markup into every level's tile config:

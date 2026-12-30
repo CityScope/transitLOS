@@ -47,8 +47,8 @@ def test_a_coarser_cell_has_the_mean_of_its_empty_cells(tmp_path):
     assert E.rows(spec, "01", 9, t.index).empty
 
 
-def test_added_to_a_hexagon_level() -> None:
-    """The empty hexagons follow the level's own, once each, with an outline and no other value."""
+def test_extra_rows_of_a_hexagon_level() -> None:
+    """The empty hexagons a level lacks, once each, with an outline and the level's scores."""
     import geopandas as gpd
     import h3
     from geohierarchy.h3_vector import cell_ids
@@ -57,7 +57,7 @@ def test_added_to_a_hexagon_level() -> None:
     ring = sorted(h3.grid_disk(h3.latlng_to_cell(42.5, 1.5, 11), 1))
     level = gpd.GeoDataFrame({"h3_cell": ring[:2], "level_of_service": [10.0, 20.0], "people": [3.0, 4.0]}, geometry=empty_cells.outlines(ring[:2]), crs=4326)
     empty = pd.DataFrame({"cell": cell_ids(pd.Series(ring[1:])), "level_of_service": 5.0, "level_of_service_literature": 6.0})
-    out = empty_cells.add(level, empty, 11)
-    assert sorted(out["h3_cell"]) == ring and list(out.columns) == list(level.columns)
-    assert out["people"].isna().sum() == len(ring) - 2 and out.geometry.is_valid.all()
-    assert empty_cells.add(level, None, 11) is level
+    out = empty_cells.extra_rows(level, empty, 11)
+    assert sorted(out["h3_cell"]) == ring[2:] and list(out.columns) == ["h3_cell", "level_of_service", "geometry"]
+    assert out.geometry.is_valid.all()
+    assert empty_cells.extra_rows(level, None, 11) is None

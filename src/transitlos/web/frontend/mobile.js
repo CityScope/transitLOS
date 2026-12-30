@@ -10,7 +10,7 @@
   // a computer: the download button joins the button bar next to the 3D and language buttons (the panel opens beside the bar)
   const desktopBar = () => {
     const st = document.createElement('style');
-    st.textContent = '#downloadButton{display:none !important;}#downloadPanel#downloadPanel{top:52px !important;left:10px !important;bottom:auto !important;height:fit-content !important;max-height:calc(100vh - 64px);overflow:auto;}';
+    st.textContent = '#downloadButton{display:none !important;}#downloadPanel#downloadPanel{top:auto !important;left:10px !important;bottom:62px !important;z-index:10004 !important;height:fit-content !important;max-height:calc(100vh - 124px);overflow:auto;}';
     document.head.appendChild(st);
     let n = 0; const t = setInterval(() => {
       const grp = document.querySelector('.maplibregl-ctrl-top-left .maplibregl-ctrl-group'), orig = document.getElementById('downloadButton'), d3 = document.getElementById('score3dButton');

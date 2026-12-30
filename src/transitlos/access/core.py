@@ -81,14 +81,15 @@ def sp_array(p: ScoreParams = DEFAULT) -> np.ndarray:
     """
     head = [*p.mrc, p.v_anchor, p.v_bonus, p.v_n, p.h_sat, p.h_p, p.h_q, p.walk_speed, p.plateau_m, *p.t0_base, p.k, p.p_shape, p.w_mode, p.w_speed, p.w_headway,
             {"power_mean": 1.0, "product": 2.0}.get(p.agg, 0.0), p.agg_p]
-    tables, pos = [], 39
+    top = float("inf") if p.stop_top is None else p.stop_top
+    tables, pos = [], 40
     for c in (p.headway_curve, p.speed_curve, p.walk_curve):
         if c.kind == "table":
             head += [1.0, c.lo, c.hi, 1.0 if c.scale == "log" else 0.0, float(c.n), float(pos)]
             tables.append(np.asarray(c.y, dtype=np.float64)); pos += c.n
         else:
             head += [0.0, 0.0, 1.0, 0.0, 2.0, float(pos)]
-    return np.concatenate([np.asarray(head, dtype=np.float64)] + tables) if tables else np.asarray(head, dtype=np.float64)
+    return np.concatenate([np.asarray([*head, top], dtype=np.float64), *tables])
 
 
 AX_DIST, AX_HEAD, AX_MODE, AX_SPEED = 1, 2, 4, 8

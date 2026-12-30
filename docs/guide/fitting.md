@@ -16,7 +16,7 @@
 2. **Waiting, walk, mode and the service around**, together. All pairs of waiting and walk curves (three and four forms, ten and twelve steepnesses), mode factors and weights and distances of the surroundings are tried.
 3. **Density and census**, on what the finished level of service leaves. They change neither the mean nor the steepness of the line.
 
-No form, limit or literature value is asked for.
+No form or literature value is asked for. A stop is never worth more than a train at 30 km/h without waiting (`evidence.STOP_TOP`): speed can make up for a slower mode or a wait, not go beyond.
 
 ## How the curves are chosen
 

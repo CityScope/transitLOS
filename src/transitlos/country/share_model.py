@@ -19,12 +19,14 @@ from geohierarchy.h3_vector import cell_centres, cell_ids, cell_text, parents
 
 from ..scoring import curve_specs, share_link
 from ..scoring import params as sp
+from . import empty_cells
 from .spec import CountrySpec
 from .stops import counted_lines
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from typing import Optional
     from typing import Sequence
     from typing import Union
 
@@ -32,41 +34,41 @@ V_UNIT, V_TOP = 30.0, 150.0         # km/h: a speed score of 1, the fastest that
 H_MIN, WALK_FLAT = 3.0, 114.8       # minutes, metres
 H_MAX, WALK_MAX = 240.0, 2500.0     # services beyond these count nothing
 AREA8 = 0.7373                      # km2 of a res-8 cell
-V_ONE = (25.0, 30.0)                # km/h: the speed curve is 1 between these
 MODES = {"bus": 0, "tram": 1, "rail": 2}
 SAME_STATION_M = 10.0               # stations this close are one place: a stop shows the best of them
 ORIGIN_GAP = 20                     # empty rows left between far apart islands in the hexagon grid
 
 
-def split_scale(c: dict) -> tuple:
-    """``(speed, mode)``: the speed (km/h) at which the speed curve is 1 and what the values of the modes are multiplied by. ``scale`` of the curves sets what a level of service of 100 stands for (``TOP``
-    of :mod:`transitlos.fit.national`). Walk and headway never pass 1, so the speed curve takes it: a power curve times a factor is the same curve, 1 at another speed. That speed stays at ``V_ONE`` or
-    more, and only what is left goes to the modes."""
-    k, b = float(c.get("scale", 1.0)), max(float(c["speed"]), 1e-6)
-    one = V_UNIT * np.exp(np.clip(-np.log(k) / b, np.log(V_ONE[0] / V_UNIT), np.log(V_ONE[1] / V_UNIT)))
-    return round(float(one), 4), k * float(one / V_UNIT) ** b
+def speed_unit(c: dict) -> float:
+    """The speed (km/h) at which the speed curve is 1. ``scale`` of the curves sets what a level of service of 100 stands for (``TOP`` of :mod:`transitlos.fit.national`); only speed may score more than 1,
+    so its curve takes all of it: a power curve times a factor is the same curve, 1 at another speed."""
+    return round(float(V_UNIT * float(c.get("scale", 1.0)) ** (-1 / max(float(c["speed"]), 1e-6))), 4)
 
 
 def mode_values(c: dict) -> tuple:
-    """Bus, tram, rail: the surveys have too few trams to fit theirs, which is half-way. Rail is 1 unless the scale asks for more (:func:`split_scale`)."""
-    bus, k = float(c["bus"]), split_scale(c)[1]
-    k = 1.0 if abs(k - 1) < 1e-4 else k
-    return bus * k, (1 + bus) / 2 * k, k
+    """Bus, tram, rail (1): the surveys have too few trams to fit theirs, which is half-way."""
+    bus = float(c["bus"])
+    return bus, (1 + bus) / 2, 1.0
+
+
+def top(c: dict) -> Optional[float]:
+    """The most a stop is worth (``top`` of the curves) on the scale of the score, 1 at most; None without a limit."""
+    return None if c.get("top") is None else min(1.0, float(c["top"]) * float(c.get("scale", 1.0)))
 
 
 def specs(fit: dict) -> dict:
     """The curves as the few parameters the map's Custom score offers (``transitlos.scoring.curve_specs``)."""
     c = fit["curves"]
-    return {"walk": {**c["walk"], "max": WALK_MAX}, "headway": {**c["headway"], "max": H_MAX}, "speed": {"kind": "power", "ref": split_scale(c)[0], "b": round(float(c["speed"]), 4), "top": V_TOP, "hi": V_TOP}}
+    return {"walk": {**c["walk"], "max": WALK_MAX}, "headway": {**c["headway"], "max": H_MAX}, "speed": {"kind": "power", "ref": speed_unit(c), "b": round(float(c["speed"]), 4), "top": V_TOP, "hi": V_TOP}}
 
 
 def band(fit: dict) -> dict:
-    """What the map draws around the curves: the range of those that explain the shares about as well (``band`` of :func:`transitlos.fit.evidence.estimate`), with the scale of the score on speed and mode."""
-    b, (one, k) = fit["band"], split_scale(fit["curves"])
+    """What the map draws around the curves: the range of those that explain the shares about as well (``band`` of :func:`transitlos.fit.evidence.estimate`)."""
+    b, one = fit["band"], speed_unit(fit["curves"])
     x, ends = np.linspace(0, V_TOP, 31), b["speed"][1:]
     y = [np.maximum(x, sp.V_LOW) / one for _ in ends]
     y = np.sort([v ** e for v, e in zip(y, ends)], axis=0)
-    modes = [[round(v * k, 3) for v in (e, (1 + e) / 2, 1.0)] for e in b["bus"][1:]]
+    modes = [[round(v, 3) for v in (e, (1 + e) / 2, 1.0)] for e in b["bus"][1:]]
     return {"headway": b["headway"], "walk": b["walk"], "speed": [x.tolist(), *y.round(3).tolist()], "mode": modes}
 
 
@@ -74,7 +76,7 @@ def params(fit: dict) -> sp.ScoreParams:
     """The curves as the shared scoring parameters: what is above a level of service of 100 ends there."""
     s, C = specs(fit), sp.Curve.from_function
     curve = lambda name, x: curve_specs.values(name, s[name], x)   # noqa: E731
-    return sp.ScoreParams(mrc=mode_values(fit["curves"]), walk_speed=1.3, plateau_m=0.0, t0_base=(10.0, 10.0, 10.0), k=0.0, p_shape=1.0, agg="product", cap=False,
+    return sp.ScoreParams(mrc=mode_values(fit["curves"]), walk_speed=1.3, plateau_m=0.0, t0_base=(10.0, 10.0, 10.0), k=0.0, p_shape=1.0, agg="product", cap=False, stop_top=top(fit["curves"]),
                           headway_curve=C(lambda h: curve("headway", h), 1.0, 1440.0, 512, "log"), speed_curve=C(lambda v: curve("speed", v), 0.0, V_TOP, 641),
                           walk_curve=C(lambda u: curve("walk", u * curve_specs.METRES_PER_U), 0.0, 6.0, 1201))
 
@@ -246,7 +248,7 @@ def grid(cells: np.ndarray, center: Sequence[float]) -> tuple:
     return out[0].astype(np.uint16), out[1].astype(np.uint16)
 
 
-DISKS = (1, 4, 8, 12, 16)           # those the fit sums over (transitlos.fit.national)
+DISKS = range(17)                    # those the fit sums over (transitlos.fit.national)
 
 
 def write_disks(folder: Union[str, Path], center: Sequence[float], sizes: Sequence[int] = DISKS) -> None:

@@ -2,7 +2,7 @@
 
 `build_ranking_table(chunk_dir)` streams every `<state>.json.gz` once and writes `ranking.json`: for each geometry level that the chunks
 carry (state / county / place), the population-weighted mean and median `level_of_service` of every unit, for each weight column that exists
-(population, jobs-like count columns). Levels whose geometry is not in the chunks (metropolitan areas, tracts, electoral districts,
+(population, workplaces-like count columns). Levels whose geometry is not in the chunks (metropolitan areas, tracts, electoral districts,
 school districts ...) are listed in the tab as "not available" rather than faked.
 `RANKING_JS` is the tab: level picker, weight column, mean / median, restricted to the scope chosen in the scope bar.
 """
@@ -26,7 +26,7 @@ from .metro_areas import UN_LEVELS
 from .pop_range import POP_RANGE_JS
 from .ranking_units import section_levels, tables_root
 
-_WEIGHT_HINTS = ("jobs", "workplace")
+_WEIGHT_HINTS = ("workplace",)
 BASE = {"muni": "place", "section": "section"}     # the level of the ranking that a unit of UN_LEVELS is
 
 
@@ -238,7 +238,7 @@ def build_ranking_table(chunk_dir: str, country: Optional[str] = None) -> str:
         if d is None:
             continue
         v = np.asarray(d["level_of_service"], dtype=float)
-        wcols = ["population"] + [c for c in d if any(h in c.lower() for h in _WEIGHT_HINTS) and c.lower().replace("_", "") in ("jobs", "jobstotal", "workplacejobs", "popjobstotal", "ldwacjobstotal", "lodeswacjobstotal", "statcanjobstotal", "siijobstotal", "bajobstotal")]
+        wcols = ["population"] + [c for c in d if any(h in c.lower() for h in _WEIGHT_HINTS) and c.lower().replace("_", "") in ("workplaces", "popworkplacestotal", "lodeswacworkplaces", "statcanworkplaces", "siiclworkplaces", "baworkplaces")]
         for c in wcols:
             if c not in weights_seen:
                 weights_seen.append(c)
@@ -274,19 +274,19 @@ def build_ranking_table(chunk_dir: str, country: Optional[str] = None) -> str:
                         r["cap"], r["veh"] = st["cap"], st.get("veh", 0.0)
             _attach_class_histograms(rows, d, idx, n, v)
             out[level].extend(r for r in rows if "mean_population" in r)
-        # population + jobs composite weight, when a jobs column exists in the chunk
+        # population + workplaces composite weight, when a workplaces column exists in the chunk
         jc = next((c for c in wcols if c != "population"), None)
         if jc:
             wpj = np.asarray(d["population"], dtype=float) + np.nan_to_num(np.asarray(d[jc], dtype=float))
-            if "population+jobs" not in weights_seen:
-                weights_seen.append("population+jobs")
+            if "population+workplaces" not in weights_seen:
+                weights_seen.append("population+workplaces")
             for level, (idx, n, names) in cols.items():
                 mean, med, tot = _wstats(v, wpj, idx, n)
                 rows = [r for r in out[level] if r["state"] == st["key"]]
                 for r in rows:
                     i = r["i"]
                     if i < n and np.isfinite(mean[i]):
-                        r["w_population+jobs"], r["mean_population+jobs"], r["median_population+jobs"] = round(float(tot[i]), 1), round(float(mean[i]), 2), round(float(med[i]), 2)
+                        r["w_population+workplaces"], r["mean_population+workplaces"], r["median_population+workplaces"] = round(float(tot[i]), 1), round(float(mean[i]), 2), round(float(med[i]), 2)
     try:
         if code == "us":
             from .ranking_us import extra_levels

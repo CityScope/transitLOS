@@ -123,11 +123,11 @@ def analyse(f: Path, hexes: Optional[Path] = None, levels: Sequence[str] = ()) -
 
 def analyses(spec: CountrySpec, out: Path, workers: int = 5) -> None:
     """The correlations of every area, and the country's model of the potential with the areas it marks, under the fitted scoring and, with the suffix ``_literature``, the literature one."""
-    from ..map.build.stats_payload import BUFFER_FIELD, JOBS_BUFFER_FIELD, OWN_DENSITY
+    from ..map.build.stats_payload import BUFFER_FIELD, WORKPLACES_BUFFER_FIELD, OWN_DENSITY
     from . import packs, potential_areas
 
     files = [f for f in sorted((Path(out) / "stats_chunks").glob("*.json.gz"))]
-    columns = ["population", LOS, f"{LOS}_literature", "unbuildable_share", BUFFER_FIELD, JOBS_BUFFER_FIELD, *(c for own in OWN_DENSITY.values() for c in own)]
+    columns = ["population", LOS, f"{LOS}_literature", "unbuildable_share", BUFFER_FIELD, WORKPLACES_BUFFER_FIELD, *(c for own in OWN_DENSITY.values() for c in own)]
     hexes = Path(out) / "tmp_potential_hexagons.parquet"
     pd.concat([potential_areas.hexagons(spec, c, packs.MARKER_RES, columns) for c in spec.finished()], ignore_index=True).to_parquet(hexes)
     whole = next(f for f in files if f.name == "Nation.json.gz")

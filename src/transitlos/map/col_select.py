@@ -8,7 +8,7 @@ Build time (`column_select_script`): from the finest grid (`level_of_service` + 
     when they hold > 5% of the votes.
 Run time (`COLUMN_SELECT_JS`): `window.__colVisible(col)` (simplified unless the "Extended census" checkbox is on, plus the scope rule: at
 nation scope no state / municipal election parties and, outside the US, only the left / right proxies), used by the Census and Regression
-tabs and by the custom dropdowns (which are also ordered by relevance). Pass `simplified_columns` to override the heuristic.
+tabs and by the custom dropdowns (which are also ordered by relevance). `COLUMN_TYPE_JS` adds the type selector (Count, Share, Density ...). Pass `simplified_columns` to override the heuristic.
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ import re
 from typing import Dict, Iterable, List, Optional
 
 import numpy as np
+from pygeofeatures.landuse.worldwide.osm import SHARE_COLUMNS as LANDUSE_SHARES
 
 _TOPICS = [  # (topic, regex, how many to keep)
     ("election", r"elec|vote|party|left_|right_|democrat|republican", 2),
@@ -34,7 +35,7 @@ _TOPICS = [  # (topic, regex, how many to keep)
     ("age", r"age_|_age|elderly|young|children", 1),
 ]
 _PARTY = re.compile(r"^(?P<prefix>.*elec_(?:national|state|municipal)_\d{4})_party_(?P<party>.+?)_(?P<kind>votes|share)$")
-_ALWAYS = {"population", "urbanization_smod", "level_of_service", "pop_density", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km", "pop_jobs_density", "jobs_share", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km"}
+_ALWAYS = {"population", "urbanization_smod", "level_of_service", "pop_density", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km", "pop_workplaces_density", "workplaces_share", "population_per_km2_buffer_500m", "population_per_km2_buffer_1km", "population_per_km2_buffer_2km", "population_per_km2_buffer_3km", "population_per_km2_buffer_4km", "population_per_km2_buffer_5km", "worldpop_population_per_km2_buffer_500m", "worldpop_population_per_km2_buffer_1km", "worldpop_population_per_km2_buffer_2km", "worldpop_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_4km", "worldpop_population_per_km2_buffer_5km", "gba_population_per_km2_buffer_500m", "gba_population_per_km2_buffer_1km", "gba_population_per_km2_buffer_2km", "gba_population_per_km2_buffer_3km", "gba_population_per_km2_buffer_4km", "gba_population_per_km2_buffer_5km"}
 
 
 def _wcorr2(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
@@ -154,14 +155,14 @@ def world_names() -> frozenset:
 
 
 def column_tier(col: str, world: frozenset) -> str:
-    """Tier of a column: ``world`` (global-schema name, or a derived one such as the density of people and jobs), ``local`` (state / municipal
+    """Tier of a column: ``world`` (global-schema name, or a derived one such as the density of people and workplaces), ``local`` (state / municipal
     elections and their parties) or ``country`` (the rest: the national sources of the map's country).
 
     Args:
         col: Column name.
         world: Global-schema feature names (``world_names()``).
     """
-    if col in world or re.match(r"^(pop|jobs|pop_jobs|population|worldpop)(_|$)", col) or re.match(r"^elec_(national|state|municipal)_(left|right|other)_share$", col):
+    if col in world or re.match(r"^(pop|workplaces|pop_workplaces|population|worldpop)(_|$)", col) or re.match(r"^elec_(national|state|municipal)_(left|right|other)_share$", col):
         return "world" if not _LOCAL.search(col) or col in world else "local"
     return "local" if _LOCAL.search(col) else "country"
 
@@ -199,8 +200,8 @@ def template(us: bool) -> List[tuple]:
     T = [
         # 1 population
         ("Population", ["population"]),
-        ("Workplaces", ["jobs", "jobs_total", "workplaceJobs", "lodes_wac_jobsTotal", "statcan_jobsTotal", "sii_jobsTotal", "ba_jobsTotal"]),
-        ("Population + workplaces", ["pop_jobs_total", "populationAndJobs"]),
+        ("Workplaces", ["workplaces", "workplaces_total", "lodes_wac_workplaces", "statcan_workplaces", "sii_cl_workplaces", "ba_workplaces"]),
+        ("Population + workplaces", ["pop_workplaces_total", "populationAndWorkplaces"]),
         ("Male population", _tw("malePopulation")), ("Female population", _tw("femalePopulation")),
         ("Gender: male share", ["male_share", "worldpop_male_share"]), ("Gender: female share", ["female_share", "worldpop_female_share"]),
         ("Population under 18", _tw("under18Population")), ("Population 65 and over", _tw("over65Population")),
@@ -286,6 +287,8 @@ def template(us: bool) -> List[tuple]:
         ("Population overestimation share from built area", ["gba_overestimation_share", "builtAreaOverestimationShare"]), ("Population underestimation share from built area", ["gba_underestimation_share", "builtAreaUnderestimationShare"]),
         # 11 geography (the area the cell is in, if any)
         ("UN metro area population", ["metro_population"]), ("Functional area population", ["functional_area_population"]),
+        # 12 land use
+        ("Land use", ["landuse"]), *[(c, [c]) for c in LANDUSE_SHARES],
     ]
     return T
 
@@ -431,7 +434,7 @@ COLUMN_SELECT_JS = r"""
     var lv = window.__scopeLevel();
     return (lv === 'nation' || lv === 'none') ? (S.base || 'country') : 'local';
   };
-  var WORLD = null, LOCAL_RE = /(^|_)elec_(state|municipal)_|_(senate|governor)_/, DERIVED_RE = /^(pop|jobs|pop_jobs|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/;
+  var WORLD = null, LOCAL_RE = /(^|_)elec_(state|municipal)_|_(senate|governor)_/, DERIVED_RE = /^(pop|workplaces|pop_workplaces|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/;
   function tierOf(c) {   // a column the page was not built with (another place's): by its name, as column_tier does in Python
     var t = (S.tiers || {})[c]; if (t != null) return t;
     if (!WORLD) { WORLD = {}; (S.world || []).forEach(function(n) { WORLD[n] = 1; }); }
@@ -468,8 +471,8 @@ COLUMN_SELECT_JS = r"""
   window.__colOrderFor = function(selId, values) {   // values (array) ordered by relevance; unknown ones keep their place at the end
     if (/^(regFieldSelect|placeRankWeightSelect)$/.test(selId) && window.__refreshR2Order) window.__refreshR2Order();
     var r = rank(selId), pos = {}; r.forEach(function(c, i) { pos[c] = i; });
-    if (selId === 'regFieldSelect') {   // the regression always starts with population and jobs, else population, else WorldPop population
-      var pref = ['pop_jobs_density', 'jobs_and_population_density', 'pop_jobs_total', 'population_density', 'pop_density', 'population', 'worldpop_population_density', 'worldpop_residents'];
+    if (selId === 'regFieldSelect') {   // the regression always starts with population and workplaces, else population, else WorldPop population
+      var pref = ['pop_workplaces_density', 'workplaces_and_population_density', 'pop_workplaces_total', 'population_density', 'pop_density', 'population', 'worldpop_population_density', 'worldpop_residents'];
       for (var pi = 0; pi < pref.length; pi++) if (values.indexOf(pref[pi]) >= 0) { pos[pref[pi]] = -1; break; }
     }
     return values.map(function(v, i) { return [v, i]; }).sort(function(a, b) {
@@ -509,6 +512,101 @@ COLUMN_SELECT_JS = r"""
   var n = 0, t = setInterval(function() { addToggle(); addLegendToggle(); if (++n > 40 || (document.getElementById('extCensusCheck') && document.getElementById('extCensusLegendCheck'))) clearInterval(t); }, 500);
   window.__setExtendedCensus = function(on) { window.__extendedCensus = !!on; };
 })();
+"""
+
+
+COLUMN_TYPE_JS = r"""
+(function(root) {
+  // A first selector (Count, Share, Density ...) beside every list of census columns: it filters the list to one type.
+  var IDS = /^(colorBySelect|opacitySelect|circleFieldSelect|overlaySelect|distMainSelect|distOverlaySelect|distBySelect|corTargetSelect|regFieldSelect|placeRankWeightSelect|placeRankByVarSelect|placeRankPerSelect|rankColumnSelect)$/;
+  var VISIBLE = /^(circleFieldSelect|opacitySelect|distMainSelect|distOverlaySelect|regFieldSelect|placeRankWeightSelect)$/;   // lists the page also cuts by __colVisible
+  var TYPES = [['area', 'Area'], ['count', 'Count'], ['share', 'Share'], ['density', 'Density'], ['capita', 'Per capita'], ['average', 'Average'], ['category', 'Category'], ['score', 'Score']];
+  var T = root.ColTypes = {};
+  T.column = function(value) { var m = /^c:([^|]+)/.exec(value); return m ? m[1] : value; };
+  T.type = function(value, kinds) {
+    if (!value || value === 'none') return null;
+    if (/^[oxl]:/.test(value)) return 'area';
+    var c = T.column(value), k = (kinds || {})[c];
+    if (/^(level_of_service(_literature)?|diff_los)$/.test(c)) return 'score';
+    if (/_density$|_per_(km2|sqkm)/i.test(c)) return 'density';
+    if (/per_capita|PerCapita|_per_(person|1000)/.test(c) && !/income/i.test(c)) return 'capita';
+    if (/_(share|rate|pct)(_|$)|^diff_share$/.test(c) || k === 'share') return 'share';
+    if (k === 'categorical' || k === 'text' || c === 'landuse') return 'category';
+    if (k === 'ratio' || k === 'numeric' || /(^|_)(mean|median|avg)(_|$)|Mean|Median|gini|income|_per_|[Hh]eight|[Yy]ear|ratio|index|cagr|size/.test(c)) return 'average';
+    return 'count';
+  };
+  /* the variable a column measures, whatever its type: malePopulation = male_share, population = population_density */
+  T.key = function(value) {
+    return T.column(value).replace(/_per_(km2|sqkm)/, '').replace(/_(density|share|rate|pct|per_capita|total|mean|median)$/, '')
+      .replace(/(Population|Adherents|PerCapita|Mean|Median)$/, '').replace(/_/g, '').toLowerCase();
+  };
+  /** The value of `type` for the variable of `value`, or null. */
+  T.twin = function(values, value, type, kinds) {
+    var same = values.filter(function(v) { return T.type(v, kinds) === type && T.key(v) === T.key(value); });
+    var src = T.column(value).split('_')[0];
+    return same.filter(function(v) { return T.column(v).split('_')[0] === src; })[0] || same[0] || null;
+  };
+  if (!root.document) return;
+  var kinds = function() { return (root.COLUMN_CFG || {}).kinds || {}; };
+  var allowed = function(sel, v) { return !VISIBLE.test(sel.id) || !root.__colVisible || v === sel.value || root.__colVisible(v, sel.id); };
+  var values = function(sel) { return Array.prototype.map.call(sel.options, function(o) { return o.value; }).filter(function(v) { return T.type(v, kinds()) && allowed(sel, v); }); };
+  /* type and list in one row; put back together when another script moves the list */
+  function place(sel) {
+    var box = sel.__typeSelect, row = sel.__typeRow, at = sel.closest('.__csel-wrap') || sel;
+    if (at.parentNode === row) return;
+    at.parentNode.insertBefore(row, at);
+    row.appendChild(box.closest('.__csel-wrap') || box); row.appendChild(at);
+  }
+  function sync(sel) {
+    var box = sel.__typeSelect, K = kinds();
+    var list = values(sel), present = TYPES.filter(function(t) { return list.some(function(v) { return T.type(v, K) === t[0]; }); });
+    if (present.length < 2) { if (box) (box.closest('.__csel-wrap') || box).style.display = 'none'; return; }
+    if (!box) {
+      box = document.createElement('select'); box.className = 'colType'; box.style.cssText = 'width:100%'; box.title = 'Type';
+      sel.__typeSelect = box;
+      sel.__typeRow = document.createElement('div'); sel.__typeRow.className = 'colTypeRow';
+      box.addEventListener('change', function(e) {
+        e.stopPropagation();
+        sel.__type = box.value;
+        var list = values(sel), first = (root.__colOrderFor ? root.__colOrderFor(sel.id, list) : list).filter(function(v) { return T.type(v, kinds()) === box.value; })[0];
+        var last = sel.__last || (sel.__last = {}), was = T.type(sel.value, kinds()), t = box.value;
+        if (was) last[was] = sel.value;
+        var people = T.twin(list, 'population', t, kinds()) || (t === 'count' && list.indexOf('pop_workplaces_total') >= 0 ? 'pop_workplaces_total' : null);
+        // the same variable, else the one this type had before, else people, else the first
+        var to = sel.value === 'none' ? null : T.twin(list, sel.value, t, kinds()) || (list.indexOf(last[t]) >= 0 ? last[t] : null) || people || first;
+        sel.__seen = to || sel.value;
+        if (to && to !== sel.value) { sel.value = to; sel.dispatchEvent(new Event('change', {bubbles: true})); }
+        sync(sel);
+      });
+    }
+    place(sel); (box.closest('.__csel-wrap') || box).style.display = '';
+    if (sel.__seen !== sel.value) { sel.__seen = sel.value; if (sel.value !== 'none') sel.__type = null; }
+    if (sel.value !== 'none') sel.__was = sel.value;
+    var now = sel.__type || T.type(sel.value, K) || T.type(sel.__was, K) || T.type(sel.getAttribute('data-first'), K) || present[0][0];
+    var html = present.map(function(t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('');
+    if (box.__html !== html) { box.__html = html; box.innerHTML = html; }
+    if (box.value !== now || box.__shown !== now) { box.value = now; box.__shown = box.value; }
+    Array.prototype.forEach.call(sel.options, function(o) { var t = T.type(o.value, K), hide = !!t && t !== now; if (o.hidden !== hide) o.hidden = hide; });
+  }
+  var st = document.createElement('style');
+  st.textContent = '.colTypeRow{display:flex;gap:4px;align-items:center;width:100%}select.colType{flex:0 0 92px;width:92px !important}' +
+    '.colTypeRow>.__csel-wrap:first-child{flex:0 0 92px;width:92px !important}.colTypeRow>:last-child{flex:1 1 auto;min-width:0;width:auto !important}' +
+    '.ptlos-mobile select.colType,.ptlos-mobile .colTypeRow>.__csel-wrap:first-child{flex-basis:112px;width:112px !important}';
+  document.head.appendChild(st);
+  var all = function() {
+    // score_colorby.js places "Color by" from the lists' neighbours: not before it has
+    if (root.SCORE_CFG && !document.getElementById('colorBySelect') && root.performance.now() < 60000) return;
+    document.querySelectorAll('select').forEach(function(s) { if (IDS.test(s.id)) sync(s); });
+  };
+  var timer = null, later = function() { if (!timer) timer = setTimeout(function() { timer = null; all(); }, 150); };
+  document.addEventListener('change', later, true);
+  document.addEventListener('click', function(e) { var w = e.target.closest && e.target.closest('.__csel-wrap, label'); if (w) all(); }, true);   // before the list is built
+  new MutationObserver(function(muts) {
+    if (muts.some(function(m) { var t = m.target; return t.tagName === 'SELECT' ? !t.classList.contains('colType') : Array.prototype.some.call(m.addedNodes, function(n) { return n.nodeName === 'SELECT' || (n.querySelector && n.querySelector('select')); }); })) later();
+  }).observe(document.documentElement, {childList: true, subtree: true});
+  setInterval(all, 2000);   // values set by scripts raise no event
+  later();
+})(typeof window !== 'undefined' ? window : globalThis);
 """
 
 
@@ -569,7 +667,7 @@ def column_select_script(finest: gpd.GeoDataFrame, fields: List[str], is_us: boo
     world = world_names()
     tiers = {c: column_tier(c, world) for c in set(fields) | set(simple)}
     payload = {"simple": simple, "r2": r2, "anova": anova, "us": bool(is_us), "concepts": concepts, "tiers": tiers, "base": base_tier, "world": sorted(world)}
-    return "<script>\nwindow.__colSelect = " + json.dumps(payload) + ";\n</script>\n<script>" + COLUMN_SELECT_JS + "</script>\n"
+    return "<script>\nwindow.__colSelect = " + json.dumps(payload) + ";\n</script>\n<script>" + COLUMN_SELECT_JS + "</script>\n<script>" + COLUMN_TYPE_JS + "</script>\n"
 
 
 def world_tier_script() -> str:
@@ -577,5 +675,5 @@ def world_tier_script() -> str:
     when its name is in the global schema (or a derived worldwide one), so that the places can be compared by name."""
     names = json.dumps(sorted(world_names()))
     return ("<script>(function(){var W={};" + names + ".forEach(function(n){W[n]=1;});"
-            "var D=/^(pop|jobs|pop_jobs|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/,L=/(^|_)elec_(state|municipal)_|_(senate|governor)_/;"
+            "var D=/^(pop|workplaces|pop_workplaces|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/,L=/(^|_)elec_(state|municipal)_|_(senate|governor)_/;"
             "window.__colTierOk=function(c){return !!(W[c]||(D.test(c)&&!L.test(c)));};})();</script>\n")

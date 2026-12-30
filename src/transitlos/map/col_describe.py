@@ -40,7 +40,7 @@ _KNOWN = {
     "car_commute_share": "Percentage of commuters who travel to work by car.",
     "urban_share": "Percentage of the population living in urban areas.",
     "local_worker_share": "Percentage of resident workers who work in the same municipality where they live.",
-    "commuter_in_share": "Percentage of the jobs located in the area that are held by people who live elsewhere.",
+    "commuter_in_share": "Percentage of the workplaces located in the area that are held by people who live elsewhere.",
     "worldpop_male_share": "Percentage of the WorldPop-estimated population that is male.",
     "worldpop_female_share": "Percentage of the WorldPop-estimated population that is female.",
     "worldpop_children_share": "Percentage of the WorldPop-estimated population under 18.",
@@ -100,7 +100,7 @@ _DERIVED = {
                              "High values mean the area's workforce lives where transit is good.",
     "losAtWorkplacesResidentsMean": "Transit service at workplaces: for the people who live in this area, the average level of service (0-100) at the places "
                                     "where they work, weighted by the number of commuters on each home-work flow (origin-destination commuting data). "
-                                    "High values mean residents' jobs are where transit is good.",
+                                    "High values mean residents' workplaces are where transit is good.",
     "commuteTimeResidentsMedian": "Median one-way commute time (minutes) of the people who live in the area, read from the census travel-time bands.",
     "commuteDistanceResidentsMedian": "Median straight-line home-to-work distance (km) of the people who live in the area, from the origin-destination commuting data.",
     "commuteDistanceWorkersMedian": "Median straight-line home-to-work distance (km) of the people who work in the area.",
@@ -161,10 +161,10 @@ _DERIVED = {
                        "divided by their area. On census areas: the residents-weighted mean of their cells' values.",
     "pop_density": "Residents per km2 of the cell or area.",
     "population_density": "Census residents per km2 of the cell or area.",
-    "pop_jobs_total": "Residents plus workplaces (jobs located in the area).",
-    "pop_jobs_density": "Residents plus workplaces per km2.",
-    "jobs_share": "Workplaces as a percentage of residents plus workplaces: near 0 in purely residential areas, near 100 in job centres.",
-    "jobs_per_resident_ratio": "Jobs located in the area per resident.",
+    "pop_workplaces_total": "Residents plus workplaces (workplaces located in the area).",
+    "pop_workplaces_density": "Residents plus workplaces per km2.",
+    "workplaces_share": "Workplaces as a percentage of residents plus workplaces: near 0 in purely residential areas, near 100 in business districts.",
+    "workplaces_per_resident_ratio": "Workplaces located in the area per resident.",
     "census_residents": "Residents counted by the census, split from census units to H3 cells by built floor area.",
     "worldpop_residents": "Residents estimated by WorldPop (100 m grid), scaled to the census total with one factor (factor in rescale_factors.json).",
 }

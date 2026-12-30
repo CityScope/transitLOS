@@ -44,6 +44,7 @@ class CountrySpec:
         street_simplify_m: Distance (m) within which street nodes are merged.
         codes: Short codes of first level units that are not their first three letters.
         names_file: Table ``GEOID, name`` of the municipalities (optional).
+        iso3: ISO 3166-1 alpha-3 code, for the building sources of ``pygeofeatures``.
         water_files: Files with the polygons (``kind`` = water, sea) of its lakes, rivers and sea (``transitlos.country.landuse.extract_areas``): hexagons in them get no level of service.
         buildings_cache: Cache folder of the building footprints (``pycensus`` gba); None = the shared cache.
         metro_cache: Cache folder of the UN metropolitan areas and urban cores (``pycensus``); None = the shared cache.
@@ -74,6 +75,7 @@ class CountrySpec:
     metro_cache: Optional[Path] = None
     official_metro: bool = False
     water_files: Sequence[Path] = ()
+    iso3: str = ""
     buildings_cache: Optional[Path] = None
     may_compete: Optional[Callable[[str], Collection[str]]] = None
 

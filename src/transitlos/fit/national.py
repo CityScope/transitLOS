@@ -8,7 +8,7 @@
 
 The country has its own curves (:mod:`.evidence`: the speed first, then waiting, walk and mode) and one relation (:mod:`.relation`), the same everywhere: no place has a parameter, and without service there is
 no transit use (``base``). A place has the service of its own and ``surroundings`` times the people's mean service around, since a trip also needs service at its other end; the share is proportional to both
-together. How far the surroundings reach is one of the things the fit finds (:data:`REACH`). The density within 1 km and 7 km and the census come last and only move single places around that line.
+together. How far the surroundings reach is one of the things the fit finds (:data:`REACH`). The density within 1 km and the census come last and only move single places around that line.
 :mod:`transitlos.country.share_model` applies it. A unit's share is the people-weighted mean over its cells, and every figure is on units left out: five folds of whole blocks, each with curves fitted without
 it. The literature score goes through the same relation, folds and weights.
 """
@@ -24,11 +24,12 @@ import polars as pl
 import torch
 from scipy.sparse import coo_matrix, csr_matrix, diags, vstack
 
-from .evidence import Grid, Options, estimate, surroundings
+from .evidence import STOP_TOP, Grid, Options, estimate, surroundings
 from .invented import check
 from .relation import Relation, controls_only
 from .relation import fit as fit_relation
 from .spatial import Group, distance_matrix
+from .variants import Place
 
 from typing import TYPE_CHECKING
 
@@ -39,11 +40,13 @@ if TYPE_CHECKING:
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 CENSUS = pl.selectors.float() - pl.selectors.by_name("pop", "lit", "share", "people", "weight")     # of the cells' columns
+FEW = ("incomePerCapitaMean", "poverty_share", "education_basic_or_less_share", "under18_share", "over65_share")      # the short list of census columns
 AREA8 = 0.7373                      # km2 of a res-8 cell
-NEAR, WIDE = 1, 8                   # res-8 disks of the density: the neighbourhood (about 1 km) and the city around (about 7 km)
-REACH = (4, 8, 12, 16)              # res-8 disks tried for the surroundings: about 3.5, 7, 11 and 15 km
+NEAR = 1                            # res-8 disk of the density (about 1 km): one distance explains areas left out better than two
+REACH = tuple(range(17))            # res-8 disks tried for the surroundings: about 0.5 km (the cell itself), then every 0.92 km up to 15
 FOLDS = 5
 REGION = 100                        # survey units: a place with so many has errors of a size of its own
+ROUNDS = 6                          # refits until the limit of a stop and the scale agree
 TOP = 0.9                           # the transit share that a level of service of 100 stands for: sets the scale of the score
 
 
@@ -66,7 +69,8 @@ def parent(ids: np.ndarray, res: int) -> np.ndarray:
 class Data:
     """The cells of the places that have a survey, each with its unit's number, observed share and weight (``cells.parquet``), and their service options."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, columns: Optional[Sequence[str]] = None) -> None:
+        """``columns``: census columns that count; None: all."""
         self.folder = Path(folder)
         a = pl.read_parquet(self.folder / "cells.parquet").with_row_index("row").filter((pl.col("unit") >= 0).any().over("place"))
         at = np.full(int(a["row"].max()) + 1, -1)
@@ -82,6 +86,7 @@ class Data:
         self.units = a.filter(pl.col("unit") >= 0).group_by("unit").agg(pl.col("place", "share", "real", "people", "weight", "block").first()).sort("unit")
         self.unit = T(np.where(a["unit"].to_numpy() >= 0, np.searchsorted(self.units["unit"].to_numpy(), a["unit"].to_numpy()), -1), torch.int64)
         self.census = a.select(CENSUS)
+        self.census = self.census if columns is None else self.census.select(c for c in columns if c in self.census.columns)
         self.nc, self.nu, ids = len(a), len(self.units), a["id"].to_numpy()
         self.pop, self.lit = T(a["pop"]), T(a["lit"])
         self.c, self.m, self.h, self.v, self.d = T(c[c >= 0], torch.int64), T(it["m"], torch.int64), T(it["h"]), T(it["v"]), T(it["d"])
@@ -123,8 +128,12 @@ class Data:
         """People-weighted sum of ``x`` over every unit's cells."""
         return torch.zeros(self.nu, dtype=torch.float64, device=DEV).index_add(0, self.unit[self.inn], self.pop[self.inn].double() * take(x, self.inn).double()) / self.upop.clamp(min=1e-9)
 
+    def density(self, k: int) -> np.ndarray:
+        """Log of the people per km2 within the disk ``k``, mean of every unit."""
+        return self.unit_mean(torch.log1p(self.disk(self.pop8, k) / ((3 * k * (k + 1) + 1) * AREA8))[self.inv]).cpu().numpy()
+
     def controls(self) -> tuple:
-        """Standardised unit values: the density (log of the people per km2 within 1 km and 7 km, and its square), and the census columns with the streets."""
+        """Standardised unit values: the density (log of the people per km2 within 1 km, and its square), and the census columns with the streets."""
         def z(name: str, v: np.ndarray) -> np.ndarray:
             k = (self.w > 0) & np.isfinite(v)
             m = np.average(v[k], weights=self.w[k])
@@ -133,9 +142,8 @@ class Data:
             return np.where(np.isfinite(v), (v - m) / s, 0)
 
         place, out = [], []
-        for k in (NEAR, WIDE):
-            x = z(f"density_{k}", self.unit_mean(torch.log1p(self.disk(self.pop8, k) / ((3 * k * (k + 1) + 1) * AREA8))[self.inv]).cpu().numpy())
-            place += [x, x ** 2]
+        x = z(f"density_{NEAR}", self.density(NEAR))
+        place += [x, x ** 2]
         for c in self.census.columns:
             v = self.census[c].fill_null(np.nan).to_numpy()
             if c.startswith("street_"):
@@ -152,13 +160,13 @@ class Data:
 class Model:
     """The score of the cells and the country's relation."""
 
-    def __init__(self, d: Data) -> None:
+    def __init__(self, d: Data, cap: float = float("inf")) -> None:
         self.d = d
         self.rel = Relation(d.unit[d.inn], d.pop[d.inn], d.nu, torch.zeros(d.nu, dtype=torch.int64, device=DEV))
         self.y, self.w = T(d.y, torch.float64), T(d.w, torch.float64)
         self.people = T(np.where(d.real, d.people, 0), torch.float64)       # the converted shares do not set the line
         self.reach = None
-        self.options = Options(d.h, d.v, d.d, d.m, d.c, d.nc)
+        self.options = Options(d.h, d.v, d.d, d.m, d.c, d.nc, cap)
         self.distance = distance_matrix(*(d.unit_mean(take(T(x), d.inv)).cpu().numpy() for x in np.load(d.folder / f"centres_{len(d.c8)}.npy")))
 
     def _reach(self, k: int) -> Any:
@@ -208,6 +216,38 @@ class Model:
         return mu
 
 
+class Country(Place):
+    """A country for :mod:`.variants`."""
+
+    def __init__(self, d: Data, cap: float = float("inf")) -> None:
+        self.m = Model(d, cap)
+        self.options, self.parts, self.cells = self.m.options, self.m.parts, self.m.cells
+        self.names, self.folds, self.near, self.wide = [f"{0.92 * k or 0.5:.1f} km" for k in REACH], [d.fold != k for k in range(FOLDS)], REACH.index(NEAR), REACH.index(NEAR)
+
+    def group(self, kept: np.ndarray) -> dict:
+        """The units as :func:`.evidence.estimate` takes them."""
+        return self.m.group(kept)
+
+    def density(self, i: int) -> torch.Tensor:
+        """The density within a distance and its square, standardised."""
+        d, x = self.m.d, self.m.d.density(REACH[i])
+        x = (x - np.average(x, weights=d.w)) / max(np.sqrt(np.cov(x, aweights=d.w)), 1e-9)
+        return T(np.column_stack([x, x ** 2]))
+
+    def census(self, few: bool) -> torch.Tensor:
+        """The controls of :class:`Data`."""
+        X, columns = self.m.d.X["census"], self.m.d.census.columns
+        n = X.shape[1] - len(columns)
+        return X[:, [*range(n), *(n + i for i, c in enumerate(columns) if not few or c in FEW)]]
+
+    def r2(self, scores: Sequence, X: Optional[torch.Tensor] = None) -> float:
+        """R2 of the units left out."""
+        d = self.m.d
+        d.X["variant"] = X
+        mu, w = self.m.held_out(scores, None if X is None else "variant"), np.where(d.real, d.people, 0)
+        return 1 - float((w * (mu - d.y) ** 2).sum() / (w * (d.y - np.average(d.y, weights=w)) ** 2).sum())
+
+
 def report(d: Data, name: str, mu: np.ndarray) -> None:
     """Print the errors of the predicted shares."""
     w = np.where(d.real, d.people, 0)     # the converted shares are no observation
@@ -233,6 +273,13 @@ def rescaled(m: dict, k: float) -> dict:
     return {**m, "k": m["k"] / k, "m": m["m"] * k, "tilt": m["tilt"] / k, "moved_line": [c, d / k]}
 
 
+def scale(model: Model, score: torch.Tensor, curves: dict) -> float:
+    """What the score is multiplied by for the mean level of service to be the mean share / :data:`TOP`."""
+    with torch.enable_grad():
+        _, state = fit_relation(model.rel, model.cells(score, curves["part"], curves["surroundings"]), model.d.X["census"], model.y, model.people, model.w)
+    return float(state["y0"][0]) / TOP / float((model.people * model.d.unit_mean(score)).sum() / model.people.sum())
+
+
 def run(folder: Union[str, Path], out: Union[str, Path], name: str, base: str = "never") -> dict:
     """Fits the country's curves and relation and writes ``national.json`` and ``national_units.npz`` into ``out``; returns the model.
 
@@ -243,11 +290,19 @@ def run(folder: Union[str, Path], out: Union[str, Path], name: str, base: str = 
         base: As in :func:`.evidence.estimate`; a country has no base (the test is in the results all the same).
     """
     d, out = Data(folder), Path(out)
-    model, every = Model(d), np.ones(d.nu, bool)
+    every, cap = np.ones(d.nu, bool), STOP_TOP
     with torch.no_grad():
-        grid = Grid(model.options, model.parts)
-        found = estimate(grid, model.group(every), base=base)
-        curves = found["curves"]
+        for _ in range(ROUNDS):      # the most a stop is worth is 1 on the scale of the score, which the fit sets
+            model = Model(d, cap)
+            grid = Grid(model.options, model.parts)
+            found = estimate(grid, model.group(every), base=base)
+            curves = found["curves"]
+            full = model.options.score(curves)
+            k = scale(model, full, curves)
+            print(f"stop limit {cap:.3f}, scale {k:.3f}", flush=True)
+            if abs(cap * k - 1) < 0.02:
+                break
+            cap = 1 / k
         print(json.dumps({k: v for k, v in found.items() if k != "band"}), flush=True)
         folds = [estimate(grid, model.group(d.fold != k), (curves["part"],), "given")["curves"] for k in range(FOLDS)]
         lit = model.parts(d.lit).cpu().numpy()
@@ -259,11 +314,10 @@ def run(folder: Union[str, Path], out: Union[str, Path], name: str, base: str = 
             pred[f"{n}_{c}"] = model.held_out(s, None if c == "los" else c)
     for n, mu in pred.items():
         report(d, n, mu)
-    link, full = {}, model.options.score(curves)
+    link = {}
     for n, s, (part, a) in (("Fit", full, (curves["part"], curves["surroundings"])), ("Literature", d.lit, near[0])):
         q, state = fit_relation(model.rel, model.cells(s, part, a), d.X["census"], model.y, model.people, model.w)
         link[n] = {**plain(q, state, a), "disk": REACH[max(part, 1) - 1]}
-    k = link["Fit"]["y0"] / TOP / float((model.people * d.unit_mean(full)).sum() / model.people.sum())      # the mean level of service is the mean share / TOP
     res = {"name": name, "curves": {**curves, "scale": k}, **{x: found[x] for x in ("band", "points", "shapes", "tests")}, "folds": folds, "scales": d.scales, "fit": rescaled(link["Fit"], k),
            "literature": link["Literature"]}
     (out / "national.json").write_text(json.dumps(res, indent=1))
@@ -271,9 +325,9 @@ def run(folder: Union[str, Path], out: Union[str, Path], name: str, base: str = 
     return res
 
 
-def invented(folder: Union[str, Path], out: Union[str, Path], truths: int = 24) -> list:
-    """Writes how well the ways of fitting find invented curves on this country (:func:`.invented.compare`) as text; returns the rows."""
+def invented(folder: Union[str, Path], out: Union[str, Path], truths: int = 24, cap: Optional[float] = None) -> list:
+    """Writes how well the ways of fitting find invented curves on this country (:func:`.invented.compare`) as text; returns the rows. ``cap``: the most a stop is worth (``top`` of the fit)."""
     d = Data(folder)
-    model = Model(d)
+    model = Model(d, STOP_TOP if cap is None else cap)
     with torch.no_grad():
         return check(Grid(model.options, model.parts), model.group(np.ones(d.nu, bool)), out, truths, "never")

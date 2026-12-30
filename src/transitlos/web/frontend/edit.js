@@ -172,7 +172,7 @@
   }
   const readJson = async (url, gz) => JSON.parse(new TextDecoder().decode(await read(url, gz)));
 
-  /* `opt` (a page of a whole country): gz: every file is gzipped; parts: true when the lines and stop names come in one file per part of the country (named in routes.json), added by E.show(part); clip: {mode: [lowest, highest speed]} of the scoring */
+  /* `opt` (a page of a whole country): gz: every file is gzipped; parts: true when the lines and stop names come in one file per part of the country (named in routes.json), added by E.show(part) */
   function create(D, base, scoreParams, opt = {}) {
     const E = { D, base: base + 'routes/', routes: [], lines: null, T: 57600, detour: 1.3, tiles: {}, tileOf: null,
                 route: {}, stDel: new Set(), newRoutes: [], newStations: [], modified: new Set(), extras: [], listeners: [] };
@@ -406,7 +406,7 @@
       let cand = E.stDel.has(s) ? [] : candidates(E.departures(s), E.T);
       if (s < S0 && !E.tileOf.has(s) && !E.stDel.has(s))   // no departures exported for it: its own profiles stay, with what an edit adds
         for (let j = 0; j < E.baseNp[s]; j++) cand.push({ mode: E.baseMd[b + j], h: E.baseHh[b + j], v: E.baseVv[b + j] });
-      const prof = selectProfiles(cand, P, q, opt.parts ? MERGE_NATION : MERGE_CITY); if (opt.clip) for (const c of prof) { const [lo, hi] = opt.clip[c.mode] || [0, Infinity]; c.v = Math.min(hi, Math.max(lo, c.v)); }
+      const prof = selectProfiles(cand, P, q, opt.parts ? MERGE_NATION : MERGE_CITY);
       for (let j = 0; j < P; j++) {
         const p = prof[j];
         D.md[b + j] = p ? p.mode : -1; D.hh[b + j] = p ? p.h : 0; D.vv[b + j] = p ? p.v : 0;

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     import geopandas as gpd
 
 #: speeds are clipped per mode (km/h; bus, tram, rail): end-to-end speeds of express and intercity services reach 300 km/h
-SPEED_CLIP = {0: (5.0, 150.0), 1: (5.0, 150.0), 2: (10.0, 150.0)}
+SPEED_CLIP = {0: (5.0, 150.0), 1: (5.0, 150.0), 2: (5.0, 150.0)}     # km/h counted by the score; the maps show the real speed
 
 
 def profile_table(mode: np.ndarray, h: np.ndarray, v: np.ndarray) -> pl.DataFrame:

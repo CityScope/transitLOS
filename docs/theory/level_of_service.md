@@ -48,9 +48,9 @@ with \(p=1\), \(k=2.5\), \(t_{0,m}\) = 6.6 (bus), 9.4 (rail), 14.55 min (tram) a
 
 The fitted score (`fit.evidence.Options.score`, `country.share_model.params`) is a product:
 
-\[ q = H(h)\;W(d)\;\Big(\tfrac{\min(v,150)}{30}\Big)^{\beta}\;\mu_m \]
+\[ q = W(d)\;\min\Big(1,\;H(h)\,\Big(\tfrac{\min(v,150)}{30}\Big)^{\beta}\mu_m\Big) \]
 
-\(\mu_{rail}=1\), \(\mu_{tram}=(1+\mu_{bus})/2\). The curve forms are in `scoring.curve_specs.values`:
+The limit of 1 is `ScoreParams.stop_top`, on the scale of the score. \(\mu_{rail}=1\), \(\mu_{tram}=(1+\mu_{bus})/2\). The curve forms are in `scoring.curve_specs.values`:
 
 | Curve | Form |
 |---|---|

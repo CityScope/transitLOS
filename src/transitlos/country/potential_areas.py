@@ -20,7 +20,7 @@ from .tables import cells, census_frame
 PART = 0.10         # also in web/frontend/potflags.js
 
 
-COARSE = (5, 7)     # the resolutions of the map drawn before the hexagons themselves
+COARSE = (5, 7, 8)     # the resolutions of the map drawn before the hexagons themselves
 
 
 def hexagons(spec: CountrySpec, code: str, res: int, columns: list[str]) -> pd.DataFrame:
@@ -44,12 +44,13 @@ def marked(people: np.ndarray, flags: np.ndarray, factor: np.ndarray, area: pd.S
 def of_table(table: pd.DataFrame, field: Optional[str], los: str, hexes: pd.DataFrame, levels: list) -> Dict[str, dict]:
     """``{level: marked}`` of the hexagons under the curves of an area's sample ``table``; empty without curves."""
     number = lambda t, c: pd.to_numeric(t[c], errors="coerce").to_numpy(float) if c in t else None   # noqa: E731
-    fit = potential.fit_potential(number(table, field), number(table, los), number(table, "population"), unbuildable=number(table, "unbuildable_share")) if field else None
+    fit = potential.fit_potential(number(table, field), number(table, los), number(table, "population"), unbuildable=number(table, "unbuildable_share"), own_density=own_density(table, field)) if field else None
     if fit is None or not len(hexes):
         return {}
     d, s, w = (number(hexes, c) for c in (field, los, "population"))
-    flags = potential.potential_flags(d, s, fit, unbuildable=number(hexes, "unbuildable_share"), own_density=own_density(hexes, field))
-    factor = potential.potentials(d, s, fit)["housing_factor"]
+    own = own_density(hexes, field)
+    flags = potential.potential_flags(d, s, fit, unbuildable=number(hexes, "unbuildable_share"), own_density=own)
+    factor = potential.potentials(d, s, fit, own)["housing_factor"]
     out = {level: marked(w, flags, factor, hexes[f"area_{i}"]) for i, level in enumerate(levels[:3])}
     for res in COARSE:
         out[f"h3_{res}"] = marked(w, flags, factor, hexes[f"h3_{res}"])

@@ -22,8 +22,12 @@ The same rule for every map (`transitlos.access.land_cells`, passed as `limit` t
 The straight line is part of the walking distance; beyond the limit the hexagon is left out. Buildings: GlobalBuildingAtlas (`pycensus...gba.built_cells`: every hexagon a footprint touches). Water: OpenStreetMap
 (`pygeofeatures.landuse`). A line only goes to the *nearest* street joined to the network, never past it to a farther one.
 
-A map shows every hexagon within 200 m of a built area or residents, within 800 m of a station, or in zoned land when a source is given (`LandCells.shown`). Those without people or jobs are *empty*: `scoring/shown_cells.parquet` and
+A map shows every hexagon within 200 m of a built area or residents, within 800 m of a station, or in zoned land when a source is given (`LandCells.shown`). Those without people or workplaces are *empty*: `scoring/shown_cells.parquet` and
 `empty_cells.parquet` hold their id and level of service, only the hexagon tiles read them, and no table, mean, statistic or fit does.
+
+## Land use
+
+`country.landuse` writes `landuse`, `<class>_share` and `unbuildable_share` into the hexagon and census tables; maps colour by them. Larger areas: shares averaged by area, class = the largest share.
 
 ## What is stored
 | File | Content |
@@ -71,9 +75,9 @@ The same `p.to_json()` drives `frontend/score.js` in the browser (`Scoring.prepa
 **Assumption.** Dominance and the cap are exact only if the scoring is monotone: better mode, higher speed, lower headway and shorter distance never lower a score. Any curves that respect this are safe; a curve that rewards *worse* service would not be (the cap could have removed the winner).
 
 ## Catchments: who does each stop serve? (`catchment.py`)
-A stop **wins** a cell when it is the station that gives the cell its level of service (the station of the winning slot of `core.recompute_cells*`). For every stop the map sums any additive census column (population, jobs, age groups, ...) over the cells it wins; the stop size shows that number and a click prints it. Because the winner depends on the scoring, **the catchments are recomputed with the scores** (browser and Python identical).
+A stop **wins** a cell when it is the station that gives the cell its level of service (the station of the winning slot of `core.recompute_cells*`). For every stop the map sums any additive census column (population, workplaces, age groups, ...) over the cells it wins; the stop size shows that number and a click prints it. Because the winner depends on the scoring, **the catchments are recomputed with the scores** (browser and Python identical).
 
-* `block_counts_to_cells(blocks, cells, columns)` spreads the counts of a polygon layer (census blocks: population, LODES jobs, under 18, 65+) over the served cells assuming uniform density inside each polygon: polygons larger than two cells give each cell whose centre they contain `cell_area / polygon_area` of their count; smaller polygons give everything to the cell of their representative point. Counts in cells no stop reaches are attributed to no stop.
+* `block_counts_to_cells(blocks, cells, columns)` spreads the counts of a polygon layer (census blocks: population, LODES workplaces, under 18, 65+) over the served cells assuming uniform density inside each polygon: polygons larger than two cells give each cell whose centre they contain `cell_area / polygon_area` of their count; smaller polygons give everything to the cell of their representative point. Counts in cells no stop reaches are attributed to no stop.
 * `winner_station`, `stop_catchment` (sum per stop), `cells_won`.
 
 ## The map (`frontend/`, built by `export.export_for_browser`)
@@ -91,9 +95,11 @@ The statistics panel of a map has these tabs, in order: Ranking, Correlation, Po
 
 - **Scenarios:** a table of the cities with Show / Base / Headway x0.5 / Level goal / Share goal, and one configuration block per scenario with Configure and Reset. Changed settings wait until Recompute is pressed. "Set up custom scenario" opens the line and station editor, where "Delete all edits" resets the custom scenario.
 - **Scoring:** the R² of every score (including the custom one, which can be deleted) and the share it predicts. The ring plot has two rings: the inner one is the R² of density alone and what the census adds; the outer one is the R² of level of service, what density adds and what the census adds. The scoring dropdown offers "custom"; Configure appears only while custom is selected.
-- **Potential:** places where more transit is the likely gain, with a limit line at the 75th percentile of level of service (it follows the active scenario). Cells that are mostly parks, water, protected land or forest (an `unbuildable_share` of 0.5 or more; farmland counts as buildable) are never marked "more housing"; the share comes from `pygeofeatures.landuse`.
+- **Potential:** places where more transit is the likely gain, with a limit line at the 75th percentile of level of service (it follows the active scenario). More transit is judged by the density within 1 km (the lower of it and the cell's own), more housing by the cell's own density. Cells that are mostly parks, water, protected land, forest, industry, transport land or public services (an `unbuildable_share` of 0.5 or more) are never marked "more housing"; the share comes from `pygeofeatures.landuse`.
 
-**Colour and size of the cells.** The map controls "Color by", "Opacity by" and "Circle size by" offer the same columns. Defaults: colour by level of service, opacity by the published transit share, circle size by population density. Color by also offers the published transit share, the transit share estimated from the level of service (the share model of the Scoring tab, with the density and census level of each cell's unit) and, while a scenario other than the base is shown, the change of the level of service and of the estimated share. The columns follow the relevance order of the other two lists, and the colour legend of the map follows the choice.
+**Colour and size of the cells.** The map controls "Color by", "Opacity by" and "Circle size by" offer the same columns. Defaults: colour by level of service, opacity by the published transit share, circle size by population density. Color by also offers the published transit share, the transit share estimated from the level of service (the share model of the Scoring tab, with the density and census level of each cell's unit) and, while a scenario other than the base is shown, the change of the level of service and of the estimated share. Color by offers every census column (`transitlos.web.column_cfg`), with round bins by the kind of the column. Cell values come from the tiles, else from the cell tables of `write_popup_cells` (`r5`, `r7`, `r8` for coarse hexagons); polygon values from the tiles, else from the census attribute files.
+
+**Overlay.** One geometry is drawn over the fills: UN metro areas, other outlines, census levels, or the census level a column is native to. With any overlay but the UN metro areas, a click shows the statistics of its area (Spain: `stats_chunks/un_area_stats.json` for the outlines).
 
 The popup of a cell or census polygon shows a bar for every statistic, placed among the polygons of the same level. Stop popups show the mode, speed and headway scores of the stop's best profile, and follow the active scoring.
 

@@ -16,7 +16,7 @@
         const end = buf.byteLength - 4, size = new DataView(buf).getUint32(end, true);
         JSON.parse(new TextDecoder().decode(new Uint8Array(buf, end - size, size))).forEach(([level, b, names]) => { at += -at & 3; areas[level] = { ids: names, of: new (b === 2 ? Uint16Array : Uint32Array)(buf, at, n) }; at += b * n; });
       }
-      M = { n, col, ids, lon, lat, areas }; tell();
+      M = { n, col, ids, lon, lat, areas, res: n ? window.h3.getResolution(ids[0]) : 9 }; tell();
     })().catch((e) => { asked = null; console.warn('markers', e); }));
   }
   /* a city: its first preset (Fit), another preset, or a scoring worked out in the page */

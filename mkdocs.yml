@@ -93,7 +93,7 @@ extra:
       Stops and access: [transit, access]
       Scoring and fitting: [scoring, fit, stats]
       Scenarios and costs: [scenarios, costs]
-      Maps and web: [map, country, web, i18n]
+      Maps and web: [map, country, web, checks, i18n]
       Utilities: [cache]
 
 plugins:

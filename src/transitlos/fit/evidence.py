@@ -64,11 +64,15 @@ def modes(bus: float) -> tuple:
     return bus, (1 + bus) / 2, 1.0          # too few trams in the surveys to fit theirs
 
 
-class Options:
-    """The services of the cells: headway (min), speed (km/h), walk (m), mode (0 bus, 1 tram, 2 rail) and cell of every one."""
+STOP_TOP = 1.0          # the most a stop is worth in the fits: a train at V_UNIT without waiting
 
-    def __init__(self, h: torch.Tensor, v: torch.Tensor, d: torch.Tensor, m: torch.Tensor, cell: torch.Tensor, cells: int) -> None:
-        self.h, self.v, self.d, self.m, self.cell, self.cells = h, v, d, m, cell, cells
+
+class Options:
+    """The services of the cells: headway (min), speed (km/h), walk (m), mode (0 bus, 1 tram, 2 rail) and cell of every one. ``cap``: the most a stop is worth, headway x speed x mode, where a train at
+    :data:`V_UNIT` without waiting is worth 1; none by default."""
+
+    def __init__(self, h: torch.Tensor, v: torch.Tensor, d: torch.Tensor, m: torch.Tensor, cell: torch.Tensor, cells: int, cap: float = float("inf")) -> None:
+        self.h, self.v, self.d, self.m, self.cell, self.cells, self.cap = h, v, d, m, cell, cells, cap
         self.ih = torch.searchsorted(torch.as_tensor(MINUTES, dtype=torch.float32, device=DEV), h.contiguous()).clamp(max=len(MINUTES) - 1)
         self.id = d.round().long().clamp(0, len(METRES) - 1)
 
@@ -83,7 +87,7 @@ class Options:
     def score(self, curves: dict) -> torch.Tensor:
         """The level of service of every cell under ``curves``."""
         table = lambda name, x, i: torch.as_tensor(curve_specs.values(name, curves[name], x), dtype=torch.float32, device=DEV)[i]   # noqa: E731
-        return self.best(table("headway", MINUTES, self.ih) * table("walk", METRES, self.id) * self.rest(curves["speed"], curves["bus"]))
+        return self.best((table("headway", MINUTES, self.ih) * self.rest(curves["speed"], curves["bus"])).clamp(max=self.cap) * table("walk", METRES, self.id))
 
 
 class Grid:
@@ -107,9 +111,10 @@ class Grid:
             out = []
             for f in H.flatten(0, 1):
                 fh = f[o.ih]
+                stops = [(fh * r).clamp(max=o.cap) for r in rest]
                 for w in W.flatten(0, 1):
-                    fw = fh * w[o.id]
-                    out += [self.reduce(o.best(fw * r)).float() for r in rest]
+                    fw = w[o.id]
+                    out += [self.reduce(o.best(fw * s)).float() for s in stops]
             t = torch.stack(out).reshape(*H.shape[:2], *W.shape[:2], len(buses), *out[0].shape)
             if tuple(buses) != (1.0,):
                 return t
@@ -120,6 +125,12 @@ class Grid:
 def choices(parts: int) -> list:
     """The surroundings to try: ``(part, weight)``; part 0 is a place's own service (nothing around counts)."""
     return [(0, 0.0)] + [(p, a) for p in range(1, parts) for a in AROUND[1:]]
+
+
+def with_two(t: torch.Tensor, pair: tuple, areas: object) -> torch.Tensor:
+    """The service of the areas with that around within two distances, ``((part, weight), (part, weight))``."""
+    (p, a), (q, b) = pair
+    return t[..., 0, areas] + a * t[..., p, areas] + b * t[..., q, areas]
 
 
 def with_around(t: torch.Tensor, choice: tuple, areas: object) -> torch.Tensor:
@@ -286,10 +297,12 @@ def base_test(t: torch.Tensor, group: Group, areas: object, around: list, expect
     A very flat curve does the same as a base, so a place alone says little: the curves are those to expect from the other places (``expected``: :func:`elsewhere`), if there are any. ``gain``: how much more
     evidence there is for a base (logarithm), ``probability``: of a base, both being as likely before; ``needed`` above one half; ``base``: its part of the mean share, averaged over the evidence. How often the answer is right is
     measured with invented shares (:mod:`.invented`)."""
-    x = torch.stack([with_around(t, c, areas) for c in around]).permute(1, 3, 0, 5, 2, 4, 6).reshape(-1, len(areas)).double()
-    prior = torch.full((len(x),), 1 / len(x), dtype=torch.float64, device=DEV) if expected is None else T(expected.ravel())
-    L = group.bases(x, FRACTIONS) + torch.log(prior + 1e-300)[:, None]
-    e = torch.logsumexp(L, 0)
+    n, e = t[..., 0, 0].numel(), []
+    for k, c in enumerate(around):          # one at a time: all together do not fit in the memory
+        x = with_around(t, c, areas).permute(0, 2, 4, 1, 3, 5).reshape(-1, len(areas)).double()
+        prior = torch.full((n,), 1 / (n * len(around)), dtype=torch.float64, device=DEV) if expected is None else T(expected[:, :, k].ravel())
+        e.append(torch.logsumexp(group.bases(x, FRACTIONS) + torch.log(prior + 1e-300)[:, None], 0))
+    e = torch.logsumexp(torch.stack(e), 0)
     some, gain = torch.softmax(e, 0) @ T(FRACTIONS), float(torch.logsumexp(e[1:], 0) - np.log(len(FRACTIONS) - 1) - e[0])
     return {"gain": round(gain, 2), "probability": round(1 / (1 + float(np.exp(np.clip(-gain, -700, 700)))), 4), "base": round(float(some), 3), "needed": gain > 0}
 
@@ -330,6 +343,8 @@ def estimate(grid: Grid, groups: dict, parts: Sequence[int] | None = None, base:
     w, _ = weights(L, BUSES)
     out = _summary(w, around, BUSES)
     out["curves"]["speed"] = round(speed, 4)
+    if np.isfinite(grid.options.cap):
+        out["curves"]["top"] = grid.options.cap
     if len(pairs) > 1:
         out["curves"]["bus"] = shared(grid, out["curves"], pairs)
         for k in ("band", "points"):

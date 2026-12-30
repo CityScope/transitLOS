@@ -12,7 +12,7 @@ from typing import Callable, Optional, Sequence
 
 import geopandas as gpd
 
-from . import chunks, editor, lines, network_costs, packs, sample, tables
+from . import buildings, chunks, editor, lines, network_costs, packs, sample, tables
 from .spec import CountrySpec
 
 from typing import TYPE_CHECKING
@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from typing import Union
 
 log = logging.getLogger(__name__)
+MERGED = ("h3_7", "h3_8", "h3_9")   # levels seen over many units at once: one archive each
+PAINTED = ("level_of_service", "level_of_service_literature", "population", "population_density", "transit_share", "landuse")   # their tile properties; other columns come from the cell tables
 
 
 def open_at(html_path: Union[str, Path], center: Sequence[float], zoom: float) -> None:
@@ -53,6 +55,7 @@ def build(spec: CountrySpec, codes: Sequence[str], out: Union[str, Path], preset
     from ..map.build import build_city_map
     from ..map.build.route_tiles import add_straight
     from ..map.lazy_stats import run_dir
+    from fancymaps.tiles import merge
 
     out, codes = Path(out), list(codes)
     out.mkdir(parents=True, exist_ok=True)
@@ -61,11 +64,14 @@ def build(spec: CountrySpec, codes: Sequence[str], out: Union[str, Path], preset
     log.info(f"assembled {len(codes)} units in {time.time() - t0:.0f}s")
     writers = make_writers(codes, h3=lambda c, r, circles: tables.hex_frame(spec, c, r, circles), census=lambda c, level: tables.census_frame(spec, c, level), h3_resolutions=tables.EXTERNAL_H3,
                            census_levels=(spec.levels[3],))
+    writers.update({k: merge.merged(w, PAINTED) for k, w in writers.items() if k[1] in MERGED})
     scope = chunks.build(spec, codes, out)
     edges = gpd.GeoDataFrame({"level_of_service": []}, geometry=[], crs=4326)
     html = build_city_map(tiles_dir=str(out / "tiles"), out_html=str(out / "map.html"), edges_gdf=edges, include_streets=False, external_tile_writers=writers, stats_scope_cfg=scope, **inputs)
     add_straight(out, tables.straight_chunks(spec, codes))
     lines.times(spec, out)
+    if spec.iso3:
+        buildings.build(spec, out, codes)
     open_at(html, spec.center, spec.zoom)
     run_dir(out / "results", spec.country)      # one file per census column, read the first time it is needed
     (out / "results" / "stats_data.json").unlink(missing_ok=True)      # the page does not use the full copy

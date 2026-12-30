@@ -64,7 +64,7 @@ _FIELD_EXCLUDE = {
 # into the tile to look up.
 # 2026-09-23: CS_transitLOS's `pipeline.py` now materializes `census_residents`/
 # `worldpop_residents` (see its `_finalize_population_columns`) and derives
-# `population` itself fresh from those two (plus jobs, for Boston/SF) as the
+# `population` itself fresh from those two (plus workplaces, for Boston/SF) as the
 # very last step of grid preparation -- so `population` is always present and
 # always real. The old per-country-prefixed names (`cbs_population`,
 # `inegi_population`, ...) and `worldpop_population` are dropped by that same
@@ -288,37 +288,37 @@ def _numeric_field_candidates(gdf: gpd.GeoDataFrame, extra_exclude: Sequence[str
     ):
         fields = [f for f in fields if f != "pop_density"]
     # 2026-09-02 (explicit user request, flagged from the same "too many
-    # duplicate columns" family as the fix above): `jobs_and_population_density`
-    # is a literal alias of `pop_jobs_density` -- see
+    # duplicate columns" family as the fix above): `workplaces_and_population_density`
+    # is a literal alias of `pop_workplaces_density` -- see
     # `code.pipeline._add_derived_density_columns`'s own comment ("a
-    # same-named alias of the pre-existing `pop_jobs_density`... this
+    # same-named alias of the pre-existing `pop_workplaces_density`... this
     # reuses that computation rather than re-deriving it") -- the two are
     # never present without each other (whichever grid has one has the
     # other, copied verbatim), so showing both is a pure duplicate, never
     # two different real measurements the way e.g. census vs. WorldPop
     # population density are. Keep the more descriptive/newer name.
-    if "pop_jobs_density" in fields and "jobs_and_population_density" in fields:
-        fields = [f for f in fields if f != "pop_jobs_density"]
+    if "pop_workplaces_density" in fields and "workplaces_and_population_density" in fields:
+        fields = [f for f in fields if f != "pop_workplaces_density"]
     return fields
 
 
 def _preferred_density_field(fields: Sequence[str]) -> Optional[str]:
     """The best available population-density field in `fields`, for default circle-size/etc.
 
-    Priority (verbatim user request: "jobs and population density instead
-    of population density or worldpop density... if not jobs then
+    Priority (verbatim user request: "workplaces and population density instead
+    of population density or worldpop density... if not workplaces then
     population density instead of worldpop density"):
-      1. the combined population+jobs density (`pop_jobs_density`, aliased
-         `jobs_and_population_density` -- see `_numeric_field_candidates`'s
+      1. the combined population+workplaces density (`pop_workplaces_density`, aliased
+         `workplaces_and_population_density` -- see `_numeric_field_candidates`'s
          dedup, which keeps only one of the two names per city).
       2. real census-source `population_density`, then the legacy generic
          `pop_density`.
       3. `worldpop_population_density` -- last resort only, never preferred
-         over a real census/jobs-based density.
+         over a real census/workplaces-based density.
     `None` if none of these are offered at all.
     """
     for cand in (
-        "pop_jobs_density", "jobs_and_population_density",
+        "pop_workplaces_density", "workplaces_and_population_density",
         "population_density", "pop_density",
         "worldpop_population_density",
     ):
@@ -342,11 +342,11 @@ def _preferred_density_field(fields: Sequence[str]) -> Optional[str]:
 #     hexagon's count is mostly a function of how much land it covers.
 #   * ABSOLUTE only -> the distribution tab's overlay bar, which SUMS the
 #     column within each access-score bin; summing rates/medians is
-#     nonsense, summing people/jobs/households is exactly the intent.
+#     nonsense, summing people/workplaces/households is exactly the intent.
 #
 # The rule is a NAMING CONVENTION match, deliberately not a hardcoded column
-# list: the census/jobs pipeline gains columns over time (e.g. a new
-# `jobs_density` or `pop_jobs_density`) and they must classify correctly
+# list: the census/workplaces pipeline gains columns over time (e.g. a new
+# `workplaces_density` or `pop_workplaces_density`) and they must classify correctly
 # without this module being told about them. Anything not matching a
 # relative marker is treated as absolute, which is the safe default because
 # the pipeline's raw-count columns are the ones with no such suffix.
@@ -408,8 +408,8 @@ def field_unit_suffix(col: str) -> str:
     name = str(col).lower()
     if "_per_km2_buffer_" in name or name.endswith("_per_km2") or re.match(r"^(worldpop_|gba_)?pop_density_\d+k?m$", name):
         return " (per km²)"
-    if name == "jobs_density":
-        return " (jobs/km²)"
+    if name == "workplaces_density":
+        return " (workplaces/km²)"
     if "density" in name:
         return " (pop/km²)"
     if any(marker in name for marker in ("share", "rate", "pct", "percent", "ratio")):
@@ -663,7 +663,7 @@ def display_field_name(col: str) -> str:
 
 
 def _workplaces_wording(label: str) -> str:
-    """"jobs" is shown as "workplaces" everywhere a label is displayed (the number counts workplaces)."""
+    """"workplaces" is shown as "workplaces" everywhere a label is displayed (the number counts workplaces)."""
     return re.sub(r"\bjobs\b", "workplaces", re.sub(r"\bJobs\b", "Workplaces", label))
 
 
@@ -738,7 +738,7 @@ def _percentile_domain(series: pd.Series, lo: float = 5, hi: float = 95) -> Tupl
 
 
 #: Default "Circle size by", first available: population plus workplaces, then population, then the WorldPop population (all counts, never a density).
-_DEFAULT_CIRCLE_FIELDS = ("pop_jobs_total", "populationAndJobs", "population", "worldpop_residents")
+_DEFAULT_CIRCLE_FIELDS = ("pop_workplaces_total", "populationAndWorkplaces", "population", "worldpop_residents")
 
 
 def _stats_field_candidates(gdf: gpd.GeoDataFrame) -> List[str]:

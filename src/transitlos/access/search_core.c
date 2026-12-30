@@ -25,7 +25,7 @@
  *   0..2 mrc bus,tram,rail  3 v_anchor 4 v_bonus 5 v_n  6 h_sat 7 h_p 8 h_q  9 walk_speed 10 plateau_m  11..13 t0_base bus,tram,rail  14 k  15 p_shape
  *   16 w_mode 17 w_speed 18 w_headway  19 agg (0 nested, 1 power mean, 2 product)  20 agg_p
  *   curves (6 doubles each: kind 0 default / 1 table, lo, hi, log scale 0/1, n, offset of the table in sp): 21 headway, 27 speed, 33 walk
- *   tables follow from index 39.  Must match scoring/core.py::sp_array and scoring/scoring.py. */
+ *   39 the most a stop is worth (stop_top; infinite: no limit).  Tables follow from index 40.  Must match scoring/core.py::sp_array and scoring/scoring.py. */
 #define CV(c) (21 + 6 * (c))
 static double table_eval(const double *sp, int c, double x) {
     const double *t = sp + CV(c);
@@ -71,7 +71,7 @@ static double stop_score_raw(int mode, double h, double v, const double *sp) {
         double core = (wms == 0.0) ? 1.0 : pow(pow(m, sp[16]) * pow(s, sp[17]), 1.0 / wms);
         r = core * pow(f, sp[18]);
     }
-    return r;
+    return r > sp[39] ? sp[39] : r;
 }
 static double stop_score_c(int mode, double h, double v, const double *sp) { double r = stop_score_raw(mode, h, v, sp); return r > 1.0 ? 1.0 : r; }
 /* walk decay at walking time t (min) for a stop of score ss and mode */

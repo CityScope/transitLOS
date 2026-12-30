@@ -20,12 +20,14 @@ import pandas as pd
 import torch
 
 from .cities_data import CONTROLS, GROUP, SOCIAL
-from .evidence import Grid, Options, base_shares, estimate, surroundings
+from .cities_data import FEW as FEW_CONTROLS
+from .evidence import STOP_TOP, Grid, Options, base_shares, estimate, surroundings
 from .invented import check
 from .national import DEV, FOLDS, T
 from .relation import Relation, controls_only
 from .relation import fit as fit_relation
 from .spatial import Group, distance_matrix
+from .variants import Place
 
 from typing import TYPE_CHECKING
 
@@ -34,8 +36,8 @@ if TYPE_CHECKING:
     from typing import Sequence
     from typing import Union
 
-WIDE_KM = 7.0                 # of the density around
-REACH_KM = (2.0, 3.5, 7.0, 11.0)          # distances tried for the surroundings
+WIDE_KM = 4.0                 # of the density around: one distance explains left-out neighbourhoods better than two
+REACH_KM = (0.5, *map(float, range(1, 16)))          # distances tried for the surroundings
 RIDGE = 2e-3                  # of the controls
 FEW = 15                      # neighbourhoods: with fewer a city says nothing on the curves and its R2 left out is chance
 SPEED = (5.0, 150.0)          # km/h, of the services
@@ -44,7 +46,8 @@ SPEED = (5.0, 150.0)          # km/h, of the services
 class Areas:
     """The neighbourhoods: shares ``y``, weights, controls ``X``, their cells and the cells' services."""
 
-    def __init__(self, folder: Union[str, Path]) -> None:
+    def __init__(self, folder: Union[str, Path], cap: float = float("inf"), few: bool = False) -> None:
+        """``cap``: the most a stop is worth; ``few``: only the short list of census columns."""
         u, z = pd.read_parquet(Path(folder) / "areas.parquet"), np.load(Path(folder) / "areas.npz")
         city = u["city"].to_numpy().astype(str)
         self.names, c = np.unique(city, return_inverse=True)
@@ -65,32 +68,42 @@ class Areas:
         self.rel = Relation(self.unit, self.pop, self.nu, self.c)
         self.people = self.rel.people
         self.around = {km: self._around(self.lon, self.lat, km) for km in (WIDE_KM, *REACH_KM)}
-        self.options = Options(self.h, self.v, self.d, self.m, self.cell, self.nc)
-        self.X = T(self._controls(u))
+        self.options = Options(self.h, self.v, self.d, self.m, self.cell, self.nc, cap)
+        self.table = u
+        self.X = T(self.controls(u, few))
 
-    def _controls(self, u: pd.DataFrame) -> np.ndarray:
-        """The density within 1 km and 7 km (standardised in the city, and in the same units everywhere; with their squares) and the census (standardised in the city; a column a city lacks is 0; wealth and education (SOCIAL) have one effect per group of cities)."""
-        def z(x: np.ndarray) -> np.ndarray:
-            out = np.zeros(self.nu)
-            for k in range(len(self.names)):
-                i = (self.city == k) & np.isfinite(x)
-                if i.sum() > 3 and x[i].std() > 1e-9:
-                    out[i] = (x[i] - x[i].mean()) / x[i].std()
-            return out
-
+    def controls(self, u: pd.DataFrame, few: bool = False) -> np.ndarray:
+        """The density within :data:`WIDE_KM` (standardised in the city, and in the same units everywhere; with their squares) and the census (standardised in the city; a column a city lacks is 0; wealth and education (SOCIAL) have one effect per group of cities)."""
         own = u[CONTROLS[0]].to_numpy(float)
-        own = np.where(np.isfinite(own), own, pd.Series(own).groupby(self.city).transform("median").to_numpy())
-        wide = np.log(torch.sparse.mm(self.around[WIDE_KM], T(np.exp(np.nan_to_num(own)))[:, None])[:, 0].cpu().numpy())
-        out = []
-        for x in (own, wide):
-            d, raw = z(x), np.nan_to_num(x - pd.Series(x).groupby(self.city).transform("mean").to_numpy()) / 1.2
-            out += [d, d ** 2, raw, raw ** 2]
+        self.own_density = np.where(np.isfinite(own), own, pd.Series(own).groupby(self.city).transform("median").to_numpy())
+        out = self.density(WIDE_KM)
         self.densities = len(out)
         group = u[GROUP].to_numpy() if GROUP in u else np.zeros(self.nu, int)
+        first = {(self.names[k], next((c for c in columns if np.isfinite(u[c].to_numpy(float)[self.city == k]).any()), None)) for k in range(len(self.names)) for columns in FEW_CONTROLS}
         for k in CONTROLS[1:]:
-            v = z(u[k].to_numpy(float))
+            v = u[k].to_numpy(float)
+            if few:
+                v = np.where([(self.names[c], k) in first for c in self.city], v, np.nan)
+                if not np.isfinite(v).any():
+                    continue
+            v = self.z(v)
             out += [v * (group == g) for g in np.unique(group)] if k in SOCIAL else [v]
         return np.column_stack(out)
+
+    def z(self, x: np.ndarray) -> np.ndarray:
+        """``x`` standardised in every city, 0 where unknown."""
+        out = np.zeros(self.nu)
+        for k in range(len(self.names)):
+            i = (self.city == k) & np.isfinite(x)
+            if i.sum() > 3 and x[i].std() > 1e-9:
+                out[i] = (x[i] - x[i].mean()) / x[i].std()
+        return out
+
+    def density(self, km: Optional[float] = None) -> list:
+        """The density around a neighbourhood (None: its own, within 1 km), standardised in the city and in the same units everywhere, with their squares."""
+        x = self.own_density if km is None else np.log(torch.sparse.mm(self.around[km], T(np.exp(np.nan_to_num(self.own_density)))[:, None])[:, 0].cpu().numpy())
+        d, raw = self.z(x), np.nan_to_num(x - pd.Series(x).groupby(self.city).transform("mean").to_numpy()) / 1.2
+        return [d, d ** 2, raw, raw ** 2]
 
     def _around(self, lon: np.ndarray, lat: np.ndarray, km: float) -> torch.Tensor:
         """Sparse weights of the neighbourhoods within ``km`` of each one: their people."""
@@ -149,6 +162,37 @@ def r2(y: np.ndarray, mu: np.ndarray, w: np.ndarray) -> float:
     return 1 - float((w * (y - mu) ** 2)[k].sum() / (w * (y - np.average(y[k], weights=w[k])) ** 2)[k].sum())
 
 
+class Cities(Place):
+    """Several cities for :mod:`.variants`. ``based``: those with a base."""
+
+    def __init__(self, a: Areas, based: Sequence[str] = ()) -> None:
+        self.a, self.based = a, set(based)
+        self.options, self.parts, self.cells = a.options, a.parts, a.cells
+        self.names, self.folds, self.near, self.wide = [f"{km:g} km" for km in REACH_KM], [a.fold != k for k in range(FOLDS)], REACH_KM.index(1.0), REACH_KM.index(WIDE_KM)
+
+    def group(self, kept: np.ndarray) -> dict:
+        """The cities as :func:`.evidence.estimate` takes them."""
+        g = self.a.groups(kept)
+        for n in g:
+            g[n][0].base = n in self.based
+        return g
+
+    def density(self, i: int) -> torch.Tensor:
+        """The density within a distance: its columns."""
+        return T(np.column_stack(self.a.density(REACH_KM[i])))
+
+    def census(self, few: bool) -> torch.Tensor:
+        """The controls of :class:`Areas`."""
+        return T(self.a.controls(self.a.table, few))
+
+    def r2(self, scores: Sequence, X: Optional[torch.Tensor] = None) -> float:
+        """R2 of the neighbourhoods left out, mean of the cities."""
+        a = self.a
+        bases = [a.bases(base_shares(a.rel.mean(s).cpu().numpy(), self.group(k))) for s, k in zip(scores, self.folds)]
+        mu = a.held_out(scores, X, bases)
+        return float(np.mean([r2(a.y[i], mu[i], a.precision[i]) for i in (a.city == k for k in range(len(a.names))) if i.sum() >= FEW]))
+
+
 def city_models(a: Areas, scores: dict, around: dict, bases: dict, left: dict) -> dict:
     """What a city's page needs to apply the relation under any curves (:mod:`transitlos.scoring.share_fit`).
 
@@ -182,7 +226,7 @@ def city_models(a: Areas, scores: dict, around: dict, bases: dict, left: dict) -
 
 def run(folder: Union[str, Path], out: Union[str, Path], models: Optional[Union[str, Path]] = None) -> dict:
     """Fits the curves on everything and once without each fold, prints what they explain left out and writes ``out`` (JSON) and, with a path ``models``, :func:`city_models`."""
-    a = Areas(folder)
+    a = Areas(folder, STOP_TOP)
     every = np.ones(a.nu, bool)
 
     def given(kept: Any) -> Any:            # the cities, with a base where the test on all of them asked for one
@@ -220,7 +264,7 @@ def run(folder: Union[str, Path], out: Union[str, Path], models: Optional[Union[
 
 def invented(folder: Union[str, Path], out: Union[str, Path], truths: int = 24) -> list:
     """Writes how well the ways of fitting find invented curves on these cities (:func:`.invented.compare`) as text; returns the rows."""
-    a = Areas(folder)
+    a = Areas(folder, STOP_TOP)
     with torch.no_grad():
         grid, groups = Grid(a.options, a.parts), a.groups(np.ones(a.nu, bool))
         return check(grid, groups, out, truths)

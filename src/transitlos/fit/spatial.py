@@ -4,7 +4,7 @@
     g.fit(x)                        # the errors' parameters (restricted maximum likelihood) with the level of service ``x`` of every area
     g.log_likelihood(X)             # of every row of ``X`` (candidates x areas), up to a constant
 
-Neighbouring areas miss the line together (jobs, parking, incomes, the network). Counted as independent, each of them would confirm the same accident again, and the curves would follow it. The error of an area is
+Neighbouring areas miss the line together (workplaces, parking, incomes, the network). Counted as independent, each of them would confirm the same accident again, and the curves would follow it. The error of an area is
 its own part (the noise of its survey, by the number of people asked, and what is special to it) plus two parts that fall with distance, one of a short and one of a long reach. The spread grows with the size of
 the share and may differ between ``region``. The size is that seen in the areas around, never the predicted one: a noise that depends on the curve would favour curves by the noise they bring.
 The slope is never negative, nor is the ``base`` (the share without service), where there is one.

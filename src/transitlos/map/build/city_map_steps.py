@@ -85,7 +85,7 @@ def _configure_census_levels(_apply_zoom_bands: Callable, _id_col: Callable, _le
             keep = _lean.lean_fields(gdf, fields, [score_col, "equity_flag", *tmpl, *_pc], score_col, next((c for c in _pc if c in gdf.columns), None), dens)
             if name not in _lean.BLOCK_TIER and ((not skip_tile_build) or force_census_tiles or not (os.path.isfile(os.path.join(out_dir, "results", "census_attrs", "index.json")))):   # blocks: no files (too many), their popup shows the next coarser level
                 _lean.write_attr_buckets(_with_id(gdf), idc, [f for f in fields if f not in keep], out_dir, name)
-            fields = keep
+            fields = keep + (["landuse"] if "landuse" in gdf.columns else [])
         census_map.configure_level(
             name, style_js=level_style, popup_fields=fields,
             popup_js=shape_popup_js,
@@ -295,27 +295,11 @@ def _development_step(_use_external_writers: Callable, development_gdf: Optional
             dev_level = "geo"
             resolve_dev_tiles = True
         else:
-            # `equity_flag` is only ever computed on the *native* h3_resolution
-            # grid upstream (it's a categorical column, not something
-            # `_resample_h3` propagates onto the coarser resampled resolutions
-            # built for the other map zoom bands) -- so naively picking
-            # whichever resolution is numerically closest to 9 can (and did)
-            # land on a resampled resolution with no `equity_flag` column at
-            # all, silently rendering nothing (every feature's
-            # `properties.equity_flag` is `undefined`, matching neither branch
-            # in `_development_style_js`, so every hex is fully transparent).
-            # Restrict the candidate set to resolutions that actually carry
-            # the column, then -- per "h3 resolution 9 or less" -- prefer the
-            # finest candidate that is <= 9, falling back to the coarsest
-            # available candidate above 9 only if nothing <= 9 has the data.
-            # 2026-09-22, explicit user request: always h3 resolution 7 (the
-            # same resolution `equity_flag`'s regression is fit on) when
-            # available; only fall back to another resolution that actually
-            # carries the column if 7 isn't present on this map.
+            # only the levels that carry `equity_flag`; the page draws the borders again from its marker file
             dev_candidates = [r for r in resolutions if "equity_flag" in h3_by_resolution[r].columns]
             if not dev_candidates:
                 dev_candidates = resolutions
-            dev_res = 8 if 8 in dev_candidates else min(dev_candidates, key=lambda r: abs(r - 8))   # development view is always H3 res 8
+            dev_res = 8 if 8 in dev_candidates else min(dev_candidates, key=lambda r: abs(r - 8))
             dev_gdf = h3_by_resolution[dev_res]
             dev_level = f"h3_{dev_res}"
             resolve_dev_tiles = (not skip_tile_build) or force_development_tiles

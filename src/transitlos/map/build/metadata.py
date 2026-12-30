@@ -32,6 +32,7 @@ from .sources import (
     _source_prefix_for,
     strip_source_prefix,
 )
+from .origins import Origins
 from .zoom_levels import (
     _derived_native_levels,
 )
@@ -68,12 +69,12 @@ def _derived_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]],
         _alias_locals = {g: l for l, g in _equivalents().items() if l in gdf.columns}
     except Exception:  # noqa: BLE001
         _alias_locals = {}
-    for _jobs_candidate in ("lodes_wac_jobsTotal", "statcan_jobsTotal", "sii_jobsTotal", "ba_jobsTotal", "ba_pendler_pendlerJobsAtWorkplace"):
-        if _jobs_candidate in gdf.columns:
-            _alias_locals.setdefault("workplaceJobs", _jobs_candidate)
+    for _workplaces_candidate in ("lodes_wac_workplaces", "statcan_workplaces", "sii_cl_workplaces", "ba_workplaces", "ba_pendler_pendlerWorkplaces"):
+        if _workplaces_candidate in gdf.columns:
+            _alias_locals.setdefault("workplaces", _workplaces_candidate)
             break
-    if "pop_jobs_total" in gdf.columns:
-        _alias_locals.setdefault("populationAndJobs", "pop_jobs_total")
+    if "pop_workplaces_total" in gdf.columns:
+        _alias_locals.setdefault("populationAndWorkplaces", "pop_workplaces_total")
     for col in gdf.columns:
         if col in rows_by_col or col in _non_fields or col in _FIELD_EXCLUDE or str(col).startswith("_") or _metadata_source_for(col)[0]:
             continue
@@ -222,19 +223,30 @@ def _census_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], 
     return order, rows_by_col
 
 
+def _apply_origins(resolver: Origins, rows_by_col: Dict[str, Dict[str, object]]) -> None:
+    """Set source and native level of the rows the study states or the rules can establish."""
+    found = {col: resolver.get(col) for col in rows_by_col}
+    for col, origin in found.items():
+        if origin:
+            row = rows_by_col[col]
+            row["source"], row["level"] = origin
+            row["native_levels"] = [origin[1]]
+
+
 def _column_metadata_rows(
     gdf: gpd.GeoDataFrame,
     share_source_map: Optional[Dict[str, Tuple[str, str]]] = None,
     h3_by_resolution: Optional[Dict[int, "gpd.GeoDataFrame"]] = None,
     census_by_level: Optional[Dict[str, "gpd.GeoDataFrame"]] = None,
     country: Optional[str] = None,
+    origins: Optional[Dict[str, Tuple[str, str]]] = None,
 ) -> List[Dict[str, object]]:
     """One metadata row per real census/WorldPop column on `gdf`, for the stats panel's "Metadata" tab.
 
     Only real source columns (recognized by `_metadata_source_for`) are
     included -- not derived/bookkeeping fields like `level_of_service`,
     `equity_flag`, `h3_cell`, `geometry`, or the pipeline's own
-    `pop_density`/`pop_jobs_density`/`jobs_share`/... derived columns (those
+    `pop_density`/`pop_workplaces_density`/`workplaces_share`/... derived columns (those
     are combinations of real source columns, not a source column
     themselves; the real inputs they're built from already get their own
     row).
@@ -285,6 +297,7 @@ def _column_metadata_rows(
     order, rows_by_col = _census_column_rows(census_by_level, country, definitions, gdf, h3_by_resolution, per_country_definitions, per_country_originals, weight_col, weights)
 
     _derived_column_rows(census_by_level, country, gdf, h3_by_resolution, order, rows_by_col, share_source_map, weight_col, weights)
+    _apply_origins(Origins(gdf.columns, country, origins, rows_by_col, share_source_map), rows_by_col)
 
     if share_source_map:
         for share_col, (numerator_col, denominator_col) in share_source_map.items():
@@ -420,7 +433,7 @@ def _metadata_tab_html(metadata_rows: List[Dict[str, str]]) -> str:
         native_levels = ", ".join(_level_name(x) for x in (r.get("native_levels") or []))
         resampled_levels = ", ".join(_level_name(x) for x in (r.get("resampled_levels") or []))
         _orig = str(r.get("original_name") or "")
-        _orig = ", ".join(field_label(t) if re.match(r"^(age_structures|worldpop|acs|dhc|lodes|ba|statcan|ine|cbs|destatis|sii|pop_jobs)_", t) else t
+        _orig = ", ".join(field_label(t) if re.match(r"^(age_structures|worldpop|acs|dhc|lodes|ba|statcan|ine|cbs|destatis|sii|pop_workplaces)_", t) else t
                           for t in (x.strip() for x in _orig.split(","))) if _orig else ""
         _orig = "" if _orig == r.get("column") else _orig   # only a real source field name; the database name is not repeated here
         _share_col = r.get("share_column")

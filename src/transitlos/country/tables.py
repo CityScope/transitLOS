@@ -18,6 +18,7 @@ from pycensus.derived_columns import add_housing_columns, add_worldpop_shares
 from ..map.empty_cells import outlines
 from ..web.mode_columns import page_columns
 from . import empty_cells
+from .landuse import by_group
 from .spec import CountrySpec
 
 H3_RES = (5, 7, 8, 9, 10, 11)
@@ -47,6 +48,9 @@ def hex_frame(spec: CountrySpec, code: str, res: int, circles: bool = False, sam
     df = cells(spec, code, res)
     if not sample and not circles:
         empty = empty_cells.rows(spec, code, res, df["h3_cell"])
+        use = spec.downloads(code) / f"landuse_empty_res{res}.parquet"
+        if len(empty) and use.is_file():
+            empty = empty.merge(pd.read_parquet(use), on="h3_cell", how="left")
         df = pd.concat([df, empty], ignore_index=True) if len(empty) else df
     if sample and len(df) > sample:
         pick = {*df.sample(sample, random_state=0).index}
@@ -110,7 +114,14 @@ def upper_levels(spec: CountrySpec, codes: List[str], municipalities: gpd.GeoDat
     cc = []
     for name, grp in prov.groupby("_first"):
         cc.append({"GEOID": name, "name": name, **_weighted(pd.DataFrame(grp.drop(columns=["geometry", "GEOID", "name", "_first"]))), "geometry": shapely.union_all(grp.geometry.to_numpy())})
-    return {spec.levels[0]: gpd.GeoDataFrame(cc, crs=4326), spec.levels[1]: prov.drop(columns=["_first"])}
+    first = muni.assign(_first=muni["prov"].map(spec.first_level).fillna(""))
+    cc = _with_land_use(gpd.GeoDataFrame(cc, crs=4326), by_group(first, "_first"))
+    return {spec.levels[0]: cc, spec.levels[1]: _with_land_use(prov.drop(columns=["_first"]), by_group(muni, "prov"))}
+
+
+def _with_land_use(level: gpd.GeoDataFrame, use: pd.DataFrame) -> gpd.GeoDataFrame:
+    """The areas (by ``GEOID``) with the land use of their parts, by area instead of people."""
+    return level.assign(**{c: level["GEOID"].map(use[c]) for c in use.columns})
 
 
 def stops_frame(spec: CountrySpec, code: str) -> Optional[gpd.GeoDataFrame]:

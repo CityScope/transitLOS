@@ -14,26 +14,28 @@ import numpy as np
 import pandas as pd
 
 
-def _weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
-    """Population-weighted mean, ignoring rows with a null value or non-positive weight."""
-    mask = ~np.isnan(values) & (weights > 0)
-    if not mask.any():
+def weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
+    """Weighted mean; rows with a non-finite value or weight, or a negative weight, are ignored (NaN if no weight is left)."""
+    values = np.asarray(values, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    mask = np.isfinite(values) & np.isfinite(weights) & (weights >= 0)
+    if not mask.any() or np.sum(weights[mask]) <= 0:
         return float("nan")
-    return float(np.average(values[mask], weights=weights[mask]))
+    return float(np.sum(values[mask] * weights[mask]) / np.sum(weights[mask]))
 
 
-def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
-    """Population-weighted median: the value at which cumulative weight crosses 50%."""
-    mask = ~np.isnan(values) & (weights > 0)
+def weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
+    """Weighted median, the value at which the cumulative weight reaches 50%; rows ignored as in :func:`weighted_mean`."""
+    values = np.asarray(values, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    mask = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
     if not mask.any():
         return float("nan")
     v, w = values[mask], weights[mask]
     order = np.argsort(v)
     v, w = v[order], w[order]
     cum = np.cumsum(w)
-    cutoff = cum[-1] / 2.0
-    idx = int(np.searchsorted(cum, cutoff))
-    return float(v[min(idx, len(v) - 1)])
+    return float(v[min(int(np.searchsorted(cum, cum[-1] / 2.0)), len(v) - 1)])
 
 
 def _gini_of_access(values: np.ndarray, weights: np.ndarray) -> float:
@@ -103,8 +105,8 @@ def equity_statistics(
             above[t] = float(np.sum(w[mask & (v >= t)]) / total_w) if total_w > 0 else float("nan")
             below[t] = float(np.sum(w[mask & (v < t)]) / total_w) if total_w > 0 else float("nan")
         return {
-            "weighted_mean": _weighted_mean(v, w),
-            "weighted_median": _weighted_median(v, w),
+            "weighted_mean": weighted_mean(v[w > 0], w[w > 0]),
+            "weighted_median": weighted_median(v, w),
             "gini": _gini_of_access(v, w),
             "pct_population_above_threshold": above,
             "pct_population_below_threshold": below,

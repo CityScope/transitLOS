@@ -19,6 +19,7 @@ from geohierarchy.sphere import sphere_xyz
 from scipy.spatial import cKDTree
 
 from ..access import neighbourhood as nb
+from . import empty_cells
 from .spec import CountrySpec
 from .tables import own_cells
 

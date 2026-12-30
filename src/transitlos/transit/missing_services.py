@@ -60,7 +60,7 @@ def mapped(cells: pd.DataFrame, n: int, stops: pd.DataFrame, calls: pd.DataFrame
     Args:
         cells: As in :func:`without_trips`.
         n: Number of units.
-        stops, calls: ``pyGTFSHandler.downloaders.osm.load_bus_lines``.
+        stops, calls: ``pygeofeatures.transport.transit_lines.load_bus_lines``.
         lines: ``lat, lon, line`` of the services that run on the day measured (``pyGTFSHandler.utils.stops_without_trips.read_lines``).
 
     Returns:

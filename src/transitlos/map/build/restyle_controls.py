@@ -32,6 +32,9 @@ _CONTRAST_RE = (   # the contrast code of pages built at different times (the ex
      lambda m: "var c = Math.max(0, Math.min(2, window.__opacityContrast)), minOp = 1 - 0.98 * Math.min(c, 1);\n" + m.group(1) + "var norm = Math.pow(Math.max(0, Math.min(1, (value - d[0]) / Math.max(d[1] - d[0], 1e-9))), 1 + 3 * Math.max(0, c - 1));"),
 )
 
+_LATE_LOADS = (("  prefetch(); rkPre.catch(function() {}); loadCols();", "  loadCols();"),   # the ranking table loads when its tab opens
+               ("['coalesce', ['get', field], d[0]]", "['coalesce', ['get', field], ['feature-state', 'opv'], d[0]]"))   # "Opacity by" of a column the tile lacks (opfill.js)
+
 _CONTRAST = (
     ('id="opacityContrastSlider" min="0" max="100"', 'id="opacityContrastSlider" min="0" max="200"'),
     ('Circle size (<span id="circleLegendField"></span>)', 'Circle size: <span id="circleLegendField"></span>'),
@@ -54,7 +57,7 @@ def restyle_controls(page: str) -> str:
         page = _re.sub(pat, rep, page)
     page = _re.sub(r'(AreaWrap" style="flex:1;">\s*)<label>Level</label>', r"\1<label>Area</label>", page)      # the statistics tabs choose an area; pages built before said Level
     page = _re.sub(r'<label>Level</label>(\s*<select id="\w*CompareAreaSelect")', r"<label>Area</label>\1", page)
-    for old, new in _LEVEL + _TOPBAR + _CONTRAST:
+    for old, new in _LEVEL + _TOPBAR + _CONTRAST + _LATE_LOADS:
         page = page.replace(old, new)
     a = page.find(".__csel-wrap { position: relative")
     if a >= 0 and "__csel-has-none" not in page:

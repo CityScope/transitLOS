@@ -13,14 +13,14 @@ import pandas as pd
 from .fields import is_relative_field
 
 BUFFER_FIELD = "population_per_km2_buffer_1km"             # people per km2 within 1 km: the density of the development potential
-JOBS_BUFFER_FIELD = "pop_jobs_total_per_km2_buffer_1km"    # people and jobs, used instead wherever the map has jobs
-OWN_DENSITY = {BUFFER_FIELD: ("pop_density",), JOBS_BUFFER_FIELD: ("pop_jobs_density", "jobs_and_population_density", "pop_density")}      # the same of the cell itself
-DENSITY_FIELDS = ("pop_jobs_density", "jobs_and_population_density", "pop_density")                          # the cell's own density, when there is no buffer density
+WORKPLACES_BUFFER_FIELD = "pop_workplaces_total_per_km2_buffer_1km"    # people and workplaces, used instead wherever the map has workplaces
+OWN_DENSITY = {BUFFER_FIELD: ("pop_density",), WORKPLACES_BUFFER_FIELD: ("pop_workplaces_density", "workplaces_and_population_density", "pop_density")}      # the same of the cell itself
+DENSITY_FIELDS = ("pop_workplaces_density", "workplaces_and_population_density", "pop_density")                          # the cell's own density, when there is no buffer density
 
 
 def density_field(gdf: gpd.GeoDataFrame) -> Optional[str]:
-    """The density column the development view uses: of people and jobs within 1 km where the map has jobs, else of people within 1 km; else the cell's own. None when the grid has no density."""
-    return next((f for f in (JOBS_BUFFER_FIELD, BUFFER_FIELD, *DENSITY_FIELDS) if f in gdf.columns), None)
+    """The density column the development view uses: of people and workplaces within 1 km where the map has workplaces, else of people within 1 km; else the cell's own. None when the grid has no density."""
+    return next((f for f in (WORKPLACES_BUFFER_FIELD, BUFFER_FIELD, *DENSITY_FIELDS) if f in gdf.columns), None)
 
 
 def own_density(gdf: gpd.GeoDataFrame, field: str) -> Optional[np.ndarray]:
@@ -40,8 +40,8 @@ def equity_curve(gdf: gpd.GeoDataFrame, share_of_los: Optional[Callable] = None)
         return None
     d, s = gdf[field].to_numpy(float), gdf["level_of_service"].to_numpy(float)
     w = gdf["population"].to_numpy(float) if "population" in gdf.columns else None
-    ub = gdf["unbuildable_share"].to_numpy(float) if "unbuildable_share" in gdf.columns else None   # parks, water, protected land and forest take no housing (pygeofeatures.landuse)
-    fit = potential.fit_potential(d, s, w, share_of_los=share_of_los, unbuildable=ub)
+    ub = gdf["unbuildable_share"].to_numpy(float) if "unbuildable_share" in gdf.columns else None   # land that takes no housing (pygeofeatures.landuse)
+    fit = potential.fit_potential(d, s, w, share_of_los=share_of_los, unbuildable=ub, own_density=own_density(gdf, field))
     pts = potential.curve_points(fit)
     if pts is None:
         return None
@@ -52,8 +52,8 @@ CORRELATION_DENSITY = "population_per_km2_buffer_3km"     # what the correlation
 
 
 def _is_density(name: str) -> bool:
-    """Another measure of how many people live (or live and work) around: what is held constant already. The density of jobs alone is a variable like the others."""
-    return name != "jobs_density" and ("density" in name or re.search("(population|pop_jobs(_total)?)_per_km2", name) is not None)
+    """Another measure of how many people live (or live and work) around: what is held constant already. The density of workplaces alone is a variable like the others."""
+    return name != "workplaces_density" and ("density" in name or re.search("(population|pop_workplaces(_total)?)_per_km2", name) is not None)
 
 
 def correlation_payload(gdf: gpd.GeoDataFrame, fields: List[str]) -> Optional[dict]:

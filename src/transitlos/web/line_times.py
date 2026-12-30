@@ -26,14 +26,13 @@ import pandas as pd
 TILE_DEG = 0.25
 
 
-def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame, max_speed: Optional[float] = None, without: Collection[str] = ()) -> Optional[dict]:
+def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame, without: Collection[str] = ()) -> Optional[dict]:
     """The lines of one feed on its service day.
 
     Args:
         gtfs_dir: Feed folder.
         day: The service day the headways are measured on.
         aoi: The area (GeoDataFrame).
-        max_speed: Cap of the speeds (km/h), as in the scoring.
         without: Trips to leave out (:mod:`transitlos.transit.repeated_trips`).
 
     Returns:
@@ -65,7 +64,7 @@ def feed_line_times(gtfs_dir: Union[str, Path], day: date, aoi: gpd.GeoDataFrame
         return None
     h, v = service_at_stations(d, float(t1 - t0))
     n = d.groupby(["route", "station"]).size()
-    t = pd.DataFrame({"h": h, "v": v.clip(upper=max_speed) if max_speed else v, "n": n})
+    t = pd.DataFrame({"h": h, "v": v, "n": n})
     square = lambda x, y: f"{int(np.floor(x / TILE_DEG))}_{int(np.floor(y / TILE_DEG))}"   # noqa: E731
     km, seen = {}, {}
     if len(shapes):

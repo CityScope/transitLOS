@@ -134,7 +134,7 @@
       filter: ['has', 'point_count'],
       layout: {
         'text-font': ['Noto Sans Regular'],
-        'text-field': ['number-format', ['coalesce', ['get', 'max_stop_score'], 0], {'min-fraction-digits': 2, 'max-fraction-digits': 2}],
+        'text-field': ['to-string', ['round', ['coalesce', ['get', 'max_stop_score'], 0]]],
         'text-size': 8, 'text-offset': [0, 0.95], 'text-anchor': 'top',
         'text-allow-overlap': true, 'text-ignore-placement': true,
       },
@@ -240,8 +240,7 @@
         // just show their original stop_score, unchanged.
         'text-font': ['Noto Sans Regular'],
         'text-field': ['case', ['any', ['has', '__new_access'], ['has', 'stop_score']],
-          ['number-format', ['coalesce', ['get', '__new_access'], ['get', 'stop_score']],
-            {'min-fraction-digits': 2, 'max-fraction-digits': 2}], ''],
+          ['to-string', ['round', ['coalesce', ['get', '__new_access'], ['get', 'stop_score']]]], ''],
         'text-size': 8,
         'text-offset': [0, 0.95],
         'text-anchor': 'top',

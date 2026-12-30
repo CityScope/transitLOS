@@ -101,6 +101,11 @@ DARK_JS = r"""(function(){
    +'#mapDarkBtn.pill{border:none;background:transparent;font-size:13px;line-height:1;height:auto;padding:0 0 0 8px;margin:0 0 0 8px;border-left:1px solid #ddd;border-radius:0;opacity:.75;}#mapDarkBtn.pill:hover{opacity:1;}'
    +'html.mapdark #citySelectorBar,html.mapdark #cityDropdown{background:#23272e;color:#e8e8e8;}html.mapdark #cityDropdown .opt{border-color:#3a3f48;}html.mapdark #cityDropdown .opt:hover,html.mapdark #cityDropdown .opt.active{background:#2f3540;}'
    +'#statsButton,#downloadButton{bottom:12px !important;}#statsPanel{bottom:58px !important;}#downloadPanel{bottom:12px !important;}'
+   // the button bar: one row at the bottom, beside the statistics button; the windows open above it (a phone keeps its own place)
+   +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left{top:auto !important;bottom:12px !important;left:calc(var(--corner-left,10px) + 52px) !important;margin:0 !important;z-index:999 !important;}'
+   +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl{margin:0 !important;}html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl-group{display:flex !important;flex-direction:row;height:42px;}'
+   +'html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl-group button{width:36px !important;height:42px !important;border-top:0 !important;}html:not(.ptlos-mobile) .maplibregl-ctrl-top-left .maplibregl-ctrl-group button+button{border-left:1px solid #ddd !important;}'
+   +'@media (max-width:1150px){html:not(.ptlos-mobile) #top-center-bar#top-center-bar{left:10px !important;transform:none !important;}}'
    +'#mapDarkBtn.fab{position:fixed;left:98px;bottom:10px;z-index:99999;width:34px;height:34px;border-radius:50%;border:none;box-shadow:0 1px 5px rgba(0,0,0,.35);font-size:16px;line-height:34px;padding:0;}'
    +'html.mapdark #layer-switcher,html.mapdark #statsPanel,html.mapdark #top-center-bar,html.mapdark #downloadPanel,html.mapdark .maplibregl-popup-content,html.mapdark .maplibregl-ctrl-group,html.mapdark #colInfoPanel,html.mapdark #editSummaryBar,html.mapdark #route-toolbar,html.mapdark #statsButton,html.mapdark #mapDarkBtn.fab,html.mapdark #cityDropdown,html.mapdark #routeEditToggleBtn,html.mapdark button[title*="ownload"],html.mapdark #downloadBtn{filter:invert(.92) hue-rotate(180deg);}html.mapdark .maplibregl-ctrl-group button[title*="ownload"]{filter:none;}'
    +'html.mapdark :is(#mapLegend,#layer-switcher) [style*="linear-gradient"],html.mapdark :is(#mapLegend,#layer-switcher) [style*="rgba(80,80,80"]{filter:invert(1) hue-rotate(180deg);}'
@@ -147,12 +152,17 @@ DARK_JS = r"""(function(){
     m.setStyle(v?'https://tiles.openfreemap.org/styles/dark':'https://tiles.openfreemap.org/styles/positron');
     m.once('style.load',function(){ try{ m.setProjection({type:'globe'}); }catch(e){} try{ m.setSky(v?{'sky-color':'#0b0e14','horizon-color':'#0b0e14','fog-color':'#0b0e14','fog-ground-blend':0,'horizon-fog-blend':0,'sky-horizon-blend':0,'atmosphere-blend':0}:{'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]}); }catch(e){} });
   }
+  function outline(){   // of the route lines: black ones would vanish on the dark map
+    var m=window.__mainMap, c=isDark()?'#b8bec8':'#000000'; if(!m||!m.getLayer) return;
+    ['bus','tram','rail'].forEach(function(k){ var id='__routes_casing_'+k; try{ if(m.getLayer(id)&&m.getPaintProperty(id,'line-color')!==c) m.setPaintProperty(id,'line-color',c); }catch(e){} });
+    if(!m.__outlined){ m.__outlined=true; m.on('styledata',outline); }
+  }
   function url(v){ try{ var u=new URL(location.href); if(v) u.searchParams.set('dark','1'); else { u.searchParams.delete('dark'); u.searchParams.delete('theme'); } history.replaceState(null,'',u.href); }catch(e){} }
   function paint(){ var b=qs('#mapDarkBtn'); if(b){ b.textContent=isDark()?'☀️':'🌙'; b.title=isDark()?'Light mode':'Dark mode'; } }
   function set(v,fromParent){
     window.__mapDark=v; document.documentElement.classList.toggle('mapdark',v);
     var hasBm=basemap(v); document.documentElement.classList.toggle('mapdark-full',v&&!hasBm&&!qs('#layer-switcher')&&!window.__overviewMap);
-    overview(v); paint(); if(!fromParent) url(v);
+    overview(v); outline(); paint(); if(!fromParent) url(v);
     if(!fromParent&&window.parent!==window){ try{ window.parent.__setDark(v); }catch(e){} }
     [].forEach.call(document.querySelectorAll('iframe'),function(f){ try{ if(f.contentWindow.__setDark) f.contentWindow.__setDark(v); }catch(e){} });
   }
@@ -175,13 +185,13 @@ DARK_JS = r"""(function(){
   function init(){
     document.head.appendChild(st);
     setInterval(function(){ var f=qs('#cityIframe'), b=qs('#mapDarkBtn.fab'); if(!f||!b) return; var cs=getComputedStyle(f); var vis=f.offsetWidth>0&&f.offsetHeight>0&&cs.display!=='none'&&cs.visibility!=='hidden'; b.style.display=vis?'none':''; },700);   // a city is open: its legend carries the button
-    var n=0,t=setInterval(function(){ placeButton(); var ok=fixLegend(); if(isDark()) basemap(true); if(window.__dkInit===undefined && wantDark()){ window.__dkInit=1; set(true,true); } else if(window.__dkInit===undefined) window.__dkInit=0; if((ok&&qs('#mapDarkBtn')&&(!wantDark()||qs('#basemapSelect')))||++n>80) clearInterval(t); },500);
+    var n=0,t=setInterval(function(){ placeButton(); var ok=fixLegend(); if(isDark()){ basemap(true); outline(); } if(window.__dkInit===undefined && wantDark()){ window.__dkInit=1; set(true,true); } else if(window.__dkInit===undefined) window.__dkInit=0; if((ok&&qs('#mapDarkBtn')&&(!wantDark()||qs('#basemapSelect')))||++n>80) clearInterval(t); },500);
   }
   try{ if(wantDark()) document.documentElement.classList.add('mapdark'); }catch(e){}
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();"""
 
-STAMP_VER = 'data-stamp="25"'
+STAMP_VER = 'data-stamp="27"'
 
 
 def build_id(html: str) -> str:
@@ -197,12 +207,12 @@ def build_id(html: str) -> str:
 
 
 META_JS = r"""(function(){
-  // Metadata tab: one table, moved sideways by its own slider: the column's name (it stays in place), its description, its source and the rest; built from whatever table the page carries
+  // Metadata tab: one table, moved sideways by its own scroll bar: the column's name (it stays in place), its description, its source and the rest; built from whatever table the page carries
   // (static rows, or rows a city map fills in later), so every map gets the same view.
   var CSS='#statsTab_metadata > div:not(#metaCompact){display:none !important;}'
    +'#statsPanel #statsTab_metadata > #metaCompact{display:flex !important;flex-direction:column;flex:1 1 auto !important;min-height:0;gap:6px;overflow:visible !important;}'
    +'#metaSearch{box-sizing:border-box;width:100%;padding:4px 6px;font:12px sans-serif;flex:none;}'
-   +'#statsPanel #metaList{flex:1 1 auto !important;min-height:180px;max-height:min(62vh,640px);overflow:auto !important;overscroll-behavior:contain;border-top:1px solid #e3e6ea;}#statsPanel #metaSlide{flex:none;width:100%;height:22px;margin:0;accent-color:#2b6cb0;}.ptlos-mobile #statsPanel #metaSlide{display:none;}'
+   +'#statsPanel #metaList{flex:1 1 auto !important;min-height:180px;max-height:min(62vh,640px);overflow:auto !important;overscroll-behavior:contain;border-top:1px solid #e3e6ea;}'
    +'#statsPanel #metaList table{border-collapse:separate;border-spacing:0;width:max-content;font-size:12px;line-height:1.35;}'
    +'#statsPanel #metaList th,#statsPanel #metaList td{text-align:left;vertical-align:top;padding:5px 10px 5px 0 !important;border-bottom:1px solid #e6e9ed;white-space:normal !important;overflow-wrap:anywhere;min-width:70px;max-width:150px;}'
    +'#statsPanel #metaList th{position:sticky;top:0;z-index:2;background:#fff;font-weight:600;}'
@@ -219,9 +229,7 @@ META_JS = r"""(function(){
     var s=trs.length+':'+heads.join()+':'+(trs[0]?trs[0].textContent.length:0)+':'+(trs.length?trs[trs.length-1].textContent.length:0);
     var box=document.getElementById('metaCompact');
     if(box && s===sig) return; sig=s;
-    if(!box){ box=document.createElement('div'); box.id='metaCompact'; box.innerHTML='<input id="metaSearch" type="search" placeholder="Search..." autocomplete="off"><div id="metaList"></div><input id="metaSlide" type="range" min="0" max="1000" value="0" aria-label="Scroll sideways">'; tab.insertBefore(box,tab.firstChild);
-      var L=document.getElementById('metaList'), R=document.getElementById('metaSlide');   // not on phones: a finger moves the table
-      L.addEventListener('scroll',function(){ var w=L.scrollWidth-L.clientWidth; if(w>0) R.value=1000*L.scrollLeft/w; }); R.addEventListener('input',function(){ L.scrollLeft=(L.scrollWidth-L.clientWidth)*R.value/1000; });
+    if(!box){ box=document.createElement('div'); box.id='metaCompact'; box.innerHTML='<input id="metaSearch" type="search" placeholder="Search..." autocomplete="off"><div id="metaList"></div>'; tab.insertBefore(box,tab.firstChild);
       document.getElementById('metaSearch').addEventListener('input',filter); }
     var ths=[].slice.call(table.querySelectorAll('thead th')), iSrc=-1, iDesc=ths.length-1;   // the description is the last column, whatever the language
     ths.forEach(function(th,i){ var t=th.getAttribute('data-k')||heads[i]; if(t==='Source') iSrc=i; if(t==='Description') iDesc=i; }); if(iSrc<0) iSrc=Math.min(2,ths.length-1);

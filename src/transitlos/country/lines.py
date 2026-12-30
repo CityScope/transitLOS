@@ -44,10 +44,15 @@ def without_repeated(spec: CountrySpec, feed: Path, lines: gpd.GeoDataFrame) -> 
     return lines[~lines["route_id"].astype(str).isin(gone)]
 
 
+def _current(f: Path, feed: Path) -> bool:
+    """Whether the file made from a feed is there and no older than the feed."""
+    return f.is_file() and f.stat().st_mtime >= (feed / "stop_times.txt").stat().st_mtime
+
+
 def feed_lines(spec: CountrySpec, feed: Path) -> gpd.GeoDataFrame:
-    """The feed's routes with a real shape (``transitlos.map.routes.build_route_lines``), made once per feed."""
+    """The feed's routes with a real shape (``transitlos.map.routes.build_route_lines``), made again only when the feed is newer."""
     f = (spec.data / "route_lines") / f"{feed.name}.parquet"
-    if f.is_file():
+    if _current(f, feed):
         return gpd.read_parquet(f)
     from transitlos.map.routes import build_route_lines
 
@@ -63,7 +68,7 @@ def feed_lines(spec: CountrySpec, feed: Path) -> gpd.GeoDataFrame:
 def feed_straight(spec: CountrySpec, feed: Path) -> gpd.GeoDataFrame:
     """The feed's routes without a shape, their stops joined by straight lines: not drawn on the map, only when the card of the line is open."""
     f = (spec.data / "route_lines") / "straight" / f"{feed.name}.parquet"
-    if f.is_file():
+    if _current(f, feed):
         return gpd.read_parquet(f)
     from transitlos.map.routes import build_route_lines
 
@@ -81,7 +86,7 @@ def feed_straight(spec: CountrySpec, feed: Path) -> gpd.GeoDataFrame:
 def straight_lines(spec: CountrySpec, workers: int = 6) -> gpd.GeoDataFrame:
     """:func:`feed_straight` of every feed."""
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as ex:
-        parts = [g for f, g in zip(feeds(spec), ex.map(feed_straight, itertools.repeat(spec), feeds(spec))) if len(g := without_repeated(spec, f, g))]
+        parts = [h for f, g in zip(feeds(spec), ex.map(feed_straight, itertools.repeat(spec), feeds(spec))) if len(h := without_repeated(spec, f, g))]
     return _join(parts)
 
 
@@ -122,7 +127,7 @@ def _times(spec: CountrySpec, feed: str, day: str, without: frozenset) -> str:
         return ""
     try:
         aoi = spec.polygons()[["geometry"]].dissolve()
-        part = feed_line_times(spec.feeds / feed, date.fromisoformat(day), aoi, max(v[1] for v in spec.speed_clip.values()), without) or {"stations": [], "lines": []}
+        part = feed_line_times(spec.feeds / feed, date.fromisoformat(day), aoi, without) or {"stations": [], "lines": []}
     except Exception as exc:  # noqa: BLE001 -- one broken feed must not stop the others
         return repr(exc)[:200]
     f.parent.mkdir(parents=True, exist_ok=True)

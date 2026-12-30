@@ -2,13 +2,16 @@
 feeds, whether they are out of date, and how many stops have service that day."""
 from __future__ import annotations
 
+import traceback
 from datetime import date, time, timedelta
+from pathlib import Path
 
 import polars as pl
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
     from typing import Optional
     import geopandas as gpd
 
@@ -79,3 +82,71 @@ def audit(dirs: list[str], aoi: Optional[gpd.GeoDataFrame] = None) -> dict:
         "calendar_min": str(cal_lo), "calendar_max": str(cal_hi), "stops_with_service_06_22": served, "stops_in_feed": total,
         "verdict": "OK" if not problems else "; ".join(problems), "note": note,
     }
+
+
+def audit_place(key: str, gtfs: Path, aoi_file: Path, per_feed: bool, label: str = "city") -> list[dict]:
+    """Audit the analysis date of one place: one row per feed group.
+
+    Args:
+        key: Name of the place.
+        gtfs: Folder of its unzipped feeds.
+        aoi_file: Area whose stops count; ignored when missing.
+        per_feed: One row per feed instead of one for all.
+        label: Column that names the place.
+
+    Returns:
+        The rows.
+    """
+    dirs = [str(p) for p in sorted(gtfs.iterdir()) if p.is_dir()] if gtfs.is_dir() else []
+    if not dirs:
+        return [{label: key, "group": "-", "verdict": "NO GTFS FOUND"}]
+    aoi = None
+    if aoi_file.is_file():
+        import geopandas as gpd
+
+        aoi = gpd.read_file(aoi_file).to_crs(4326)
+    groups = [(Path(d).name, [d]) for d in dirs] if per_feed else [("all feeds", dirs)]
+    rows = []
+    for name, group in groups:
+        try:
+            rows.append({label: key, "group": name, **audit(group, aoi)})
+        except Exception as exc:
+            msg = str(exc)
+            if "No stops found inside AOI" in msg or "No trips found inside your aoi" in msg:
+                verdict = "SKIPPED: no service inside the city AOI (the pipeline skips this feed too)"
+            elif "Cannot determine date range" in msg:
+                verdict = "SKIPPED: feed has no calendar.txt / calendar_dates.txt data (unusable)"
+            else:
+                verdict = f"AUDIT FAILED: {type(exc).__name__}: {msg[:150]}"
+            rows.append({label: key, "group": name, "n_feeds": len(group), "verdict": verdict, "note": traceback.format_exc()[-300:] if verdict.startswith("AUDIT") else ""})
+    return rows
+
+
+def audit_many(keys: Iterable[str], inputs: Callable[[str], tuple[Path, Path, bool]], out: Path, label: str = "city") -> list[dict]:
+    """Audit several places and merge the rows into a CSV; rows of places not audited stay.
+
+    Args:
+        keys: Places.
+        inputs: Place -> (feed folder, area file, one row per feed).
+        out: CSV to write.
+        label: Column that names the place.
+
+    Returns:
+        The new rows.
+    """
+    import pandas as pd
+
+    rows = []
+    for key in keys:
+        print(f"[gtfs-audit] {key}", flush=True)
+        for row in audit_place(key, *inputs(key), label=label):
+            print(f"   {row.get('group', ''):28.28} picked {row.get('picked_date')} ({row.get('weekday')}) trips {row.get('trips_on_date')}"
+                  f" / busiest {row.get('busiest_workday_trips')} | stops with service {row.get('stops_with_service_06_22')} -> {row['verdict']}", flush=True)
+            rows.append(row)
+    new = pd.DataFrame(rows)
+    if out.is_file():
+        old = pd.read_csv(out)
+        new = pd.concat([old[~old[label].isin(new[label])], new], ignore_index=True)
+    new.to_csv(out, index=False)
+    print(f"[gtfs-audit] wrote {out}", flush=True)
+    return rows

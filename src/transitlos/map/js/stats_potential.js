@@ -14,7 +14,7 @@ function __potInterp(xs, ys, x) {
 }
 
 // A cell is marked below the worst __POT.worst of its peers (`peers` groups of equal people along the curve), at least `gap` below their typical value: the numbers of transitlos.stats.potential
-var __POT = { worst: 0.15, gap: 0.25, peers: 8, own: { population_per_km2_buffer_1km: ['pop_density'], pop_jobs_total_per_km2_buffer_1km: ['pop_jobs_density', 'jobs_and_population_density', 'pop_density'] } };
+var __POT = { worst: 0.15, gap: 0.25, peers: 8, own: { population_per_km2_buffer_1km: ['pop_density'], pop_workplaces_total_per_km2_buffer_1km: ['pop_workplaces_density', 'workplaces_and_population_density', 'pop_density'] } };
 
 function __potPeers(x, r, w) {   // the worst residuals of each group of peers (transitlos.stats.potential.peer_limit) -> [middle of each group, limit]
   var o = x.map(function(v, i) { return i; }).sort(function(a, b) { return x[a] - x[b] || a - b; }), W = 0, cum = 0, g = [], at = [], lim = [];
@@ -63,14 +63,14 @@ function __potLogistic(x, y, w) {   // c + a / (1 + exp(-(x - x0) / s)) with a >
 
 function __potCurve(data, c) {   // c with its curves and `r2`. `fitOn`: the level of service they belong to (default: the one on show; under an edit, the one before it). Done once per curve.
   if (c.r2 !== undefined && c.x) return c;
-  var los = c.fitOn || data.level_of_service, dens = data[c.field], x = [], y = [], w = [], i;
+  var los = c.fitOn || data.level_of_service, dens = data[c.field], own = __potOwn(data, c.field), x = [], y = [], w = [], ho = [], hy = [], hw = [], i;
   for (i = 0; i < dens.length; i++) {
     var q = __potWeight(data, i); if (!(dens[i] > 0) || !(los[i] > 0) || !(q > 0)) continue;
-    x.push(Math.log(dens[i])); y.push(los[i]); w.push(q);
+    x.push(Math.log(dens[i])); y.push(los[i]); w.push(q); var o = own ? own[i] : dens[i]; if (o > 0) { ho.push(Math.log(o)); hy.push(los[i]); hw.push(q); }
   }
   if (!c.x) {
-    var f = __potLogistic(x, y, w), b = f && __potLogistic(y, x, w); if (!b) return null;
-    c.x = f.x; c.y = f.y; c.qx = f.qx; c.qy = f.qy; c.bx = b.x; c.by = b.y; c.bqx = b.qx; c.bqy = b.qy;
+    var f = __potLogistic(x, y, w), b = f && __potLogistic(hy, ho, hw), a = !own ? b : b && __potLogistic(y, x, w); if (!a) return null;   // housing: the cell's own density; `a`: the density around it given the level, for the limit of more transit
+    c.x = f.x; c.y = f.y; c.qx = f.qx; c.qy = f.qy; c.bx = b.x; c.by = b.y; c.bqx = b.qx; c.bqy = b.qy; c.ax = a.x; c.ay = a.y; 
   }
   var W = 0, my = 0, e = 0, t = 0; for (i = 0; i < x.length; i++) { W += w[i]; my += w[i] * y[i]; } my /= W;
   for (i = 0; i < x.length; i++) { var p = __potInterp(c.x, c.y, x[i]); e += w[i] * (y[i] - p) * (y[i] - p); t += w[i] * (y[i] - my) * (y[i] - my); }
@@ -90,7 +90,7 @@ function __potLimit(data, c) {   // the lower limit: the 75th percentile (by peo
   if (!a.length) return 5;
   a.sort(function(p, q) { return p[0] - q[0]; });
   var tot = 0; for (i = 0; i < a.length; i++) tot += a[i][1];
-  var half = 0; for (i = 0; i < a.length && c.bx; i++) { half += a[i][1]; if (half >= 0.5 * tot) { c.limD = Math.exp(__potInterp(c.bx, c.by, a[i][0])); break; } }
+  var half = 0; for (i = 0; i < a.length && (c.ax || c.bx); i++) { half += a[i][1]; if (half >= 0.5 * tot) { c.limD = Math.exp(__potInterp(c.ax || c.bx, c.ay || c.by, a[i][0])); break; } }
   var cum = 0; for (i = 0; i < a.length; i++) { cum += a[i][1]; if (cum >= 0.75 * tot) return a[i][0]; }
   return a[a.length - 1][0];
 }
@@ -101,8 +101,8 @@ function __potOfCountry(data) {   // a national map: the curves and limits of th
   var ref = __potLimit(d, c), out = {}; Object.keys(c).forEach(function(k) { out[k] = c[k]; }); out.ref0 = ref; return out;
 }
 
-function __potOne(c, ref, d, y, ub, own) {   // one cell: density around it `d`, level of service `y`, unbuildable share `ub`, its own density `own` (for more transit the lower of both counts) -> {ex, tp, hp, flag}
-  var lx = Math.log(d), dt = own != null && own < d ? Math.max(own, 1e-9) : d, lt = Math.log(dt), ex = __potInterp(c.x, c.y, lt), tp = ex - y, hp = y > 0 ? __potInterp(c.bx, c.by, y) - lx : -Infinity;
+function __potOne(c, ref, d, y, ub, own) {   // one cell: density around it `d`, level of service `y`, unbuildable share `ub`, its own density `own` (more transit: the lower of both counts; more housing: its own) -> {ex, tp, hp, flag}
+  var lx = Math.log(own != null ? own : d), dt = own != null && own < d ? Math.max(own, 1e-9) : d, lt = Math.log(dt), ex = __potInterp(c.x, c.y, lt), tp = ex - y, hp = y > 0 && isFinite(lx) ? __potInterp(c.bx, c.by, y) - lx : -Infinity;
   var tz = tp / Math.max(1e-6, -__potInterp(c.qx, c.qy, lt)), hz = y > 0 ? hp / Math.max(1e-6, -__potInterp(c.bqx, c.bqy, y)) : -Infinity;   // above 1 = among the worst of its peers
   var moreT = tz > 1 && y <= (1 - __POT.gap) * ex && dt > c.limD && ex >= (c.limT > 0 ? Math.min(ref, c.limT) : ref), moreH = hz > 1 && Math.exp(hp) * (1 - __POT.gap) >= 1 && y >= Math.max(ref, 15) && !(ub >= 0.5);   // only where the density predicts, or the cell has, at least the 75th percentile of the level of service of the served cells
   return { ex: ex, tp: tp, hp: hp, flag: moreT && !(moreH && hz > tz) ? 1 : moreH ? 2 : 0 };
@@ -118,7 +118,7 @@ function __potCells(data, c) {
     var w = pop ? (pop[i] > 0 ? pop[i] : 0) : 1;   // the people the row stands for, as in the other tabs
     if (!(w > 0)) continue;
     var q = __potOne(c, ref, d, y, ub ? ub[i] : 0, own ? own[i] : null);
-    out.x.push(Math.log(d)); out.y.push(y); out.e.push(q.ex); out.row.push(i); out.w.push(w); out.flag.push(q.flag); out.tp.push(q.tp); out.hf.push(isFinite(q.hp) ? Math.exp(q.hp) : NaN); out.n++;
+    out.x.push(Math.log(q.flag === 2 && own && own[i] > 0 ? own[i] : d)); out.y.push(y); out.e.push(q.ex); out.row.push(i); out.w.push(w); out.flag.push(q.flag); out.tp.push(q.tp); out.hf.push(isFinite(q.hp) ? Math.exp(q.hp) : NaN); out.n++;
   }
   return out;
 }
@@ -160,7 +160,7 @@ var __potTurn = 0;
 function renderPotential() {
   var turn = ++__potTurn, host = document.getElementById('potPlot'), sum = document.getElementById('potSummary'), tb = document.getElementById('potTable');
   var area = __mainArea('pot'), data = __mainData('pot'), table = typeof __areaTable === 'function' ? __areaTable(area) : (window.__statsData || {})[area], c = table && table.equity_curve;
-  if (data && (!c || !data[c.field])) { var alt = ['pop_jobs_total', 'population'].reduce(function(o, b) { return o.concat(['1km', '2km', '3km', '4km', '5km'].map(function(r) { return b + '_per_km2_buffer_' + r; })); }, []).filter(function(f) { return data[f]; })[0]; if (alt) c = { field: alt }; }   // the curve is fitted here when the page has none
+  if (data && (!c || !data[c.field])) { var alt = ['pop_workplaces_total', 'population'].reduce(function(o, b) { return o.concat(['1km', '2km', '3km', '4km', '5km'].map(function(r) { return b + '_per_km2_buffer_' + r; })); }, []).filter(function(f) { return data[f]; })[0]; if (alt) c = { field: alt }; }   // the curve is fitted here when the page has none
   if (!data) { host.innerHTML = '<div style="padding:8px;color:#666;">Loading\u2026</div>'; sum.innerHTML = ''; tb.innerHTML = ''; return; }   // drawn again when the statistics arrive
   if (!c || !data[c.field]) {
     host.innerHTML = '<div style="padding:8px;color:#666;">The curve between density and level of service needs a density column and enough cells with service in this area.</div>';
@@ -201,12 +201,13 @@ function renderPotential() {
   limX = Math.max(xMin, Math.min(xMax, limX));
   if (refv >= yMin && refv <= yMax && limX > xMin) limit = '<line x1="' + padL + '" x2="' + px(limX) + '" y1="' + py(refv) + '" y2="' + py(refv) + '" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="6,3"></line>';
   var dTop = yMax;
-  if (c.bx && c.by) for (i = 1; i < c.by.length; i++) if ((c.by[i - 1] - DLIM) * (c.by[i] - DLIM) <= 0 && c.by[i] !== c.by[i - 1]) { dTop = Math.max(yMin, Math.min(yMax, c.bx[i - 1] + (c.bx[i] - c.bx[i - 1]) * (DLIM - c.by[i - 1]) / (c.by[i] - c.by[i - 1]))); break; }
+  var ax = c.ax || c.bx, ay = c.ay || c.by; if (ax && ay) for (i = 1; i < ay.length; i++) if ((ay[i - 1] - DLIM) * (ay[i] - DLIM) <= 0 && ay[i] !== ay[i - 1]) { dTop = Math.max(yMin, Math.min(yMax, ax[i - 1] + (ax[i] - ax[i - 1]) * (DLIM - ay[i - 1]) / (ay[i] - ay[i - 1]))); break; }
   if (DLIM > xMin && DLIM < xMax) limit += '<line x1="' + px(DLIM) + '" x2="' + px(DLIM) + '" y1="' + py(yMin) + '" y2="' + py(dTop) + '" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="6,3"></line>';
   var axes = '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="#999"></line><line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="#999"></line>';
   __logTicks(xMin, xMax, 4).forEach(function(t) { var x = px(t); axes += '<line x1="' + x + '" y1="' + (h - padB) + '" x2="' + x + '" y2="' + (h - padB + 4) + '" stroke="#999"></line><text x="' + x + '" y="' + (h - padB + 15) + '" font-size="9" text-anchor="middle">' + __short(Math.exp(t)) + '</text>'; });
   __niceTicks(yMin, yMax, 4).forEach(function(t) { var y = py(t); axes += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="#eee"></line><text x="' + (padL - 5) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end">' + t + '</text>'; });
-  axes += '<text x="' + ((padL + w - padR) / 2) + '" y="' + (h - 4) + '" font-size="10" text-anchor="middle" fill="#444">' + (__fieldLabel(c.field) || c.field) + ' (log scale)</text>';
+  var axis = (__POT.own[c.field] || []).filter(function(k) { return data[k]; })[0] || c.field;   // the housing dots and curve are at the cell's own density, the others at that around it
+  axes += '<text x="' + ((padL + w - padR) / 2) + '" y="' + (h - 4) + '" font-size="10" text-anchor="middle" fill="#444">' + (__fieldLabel(axis) || axis) + ' (log scale)</text>';
   axes += '<text x="10" y="' + ((padT + h - padB) / 2) + '" font-size="10" text-anchor="middle" fill="#444" transform="rotate(-90 10 ' + ((padT + h - padB) / 2) + ')">Level of service</text>';
   host.innerHTML = '<svg width="100%" viewBox="0 0 ' + w + ' ' + h + '" style="max-width:100%;">' + axes + dots + line(true) + line(false) + limit + bline(true) + bline(false) + '</svg>' +
     '<div style="font-size:10px;color:#666;margin:2px 0 6px;line-height:1.5;"><span style="color:#e67e22;">&#9679;</span> more transit &nbsp; <span style="color:#2980b9;">&#9679;</span> more housing &nbsp; <span style="color:#9aa5b1;">&#9679;</span> other &nbsp; <span style="color:#c0392b;font-weight:700;">&#9473;&#9473;</span> lower limits (level ' + cells.ref.toFixed(0) + ', density ' + Math.round(c.limD).toLocaleString('en-US') + ')</div>';

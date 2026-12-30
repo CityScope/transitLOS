@@ -24,7 +24,7 @@ The strengths \(b\) minimise a weighted loss \(e^2+5\max(|e|-0.06,0)^2\) plus a 
 
 ## Scale of the level of service
 
-A country's score is scaled so that its mean level of service equals the mean share divided by 0.9 (`fit.national.run`, constant `TOP`). Without controls or base, a level of 100 then stands for a 90 % share. The mapped level is capped at 100. The factor goes into the speed curve first, keeping its reference speed within 25 to 30 km/h, and the rest into the mode values (`country.share_model.split_scale`).
+A country's score is scaled so that its mean level of service equals the mean share divided by 0.9 (`fit.national.run`, constant `TOP`). Without controls or base, a level of 100 then stands for a 90 % share. The mapped level is capped at 100. The factor goes into the speed curve, whose reference speed (score 1) moves (`country.share_model.speed_unit`); only speed may score more than 1. The most a stop is worth is 1: the fit is repeated until this limit and the scale agree.
 
 ## Inversion
 

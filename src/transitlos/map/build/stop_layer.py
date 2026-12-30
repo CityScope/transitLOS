@@ -37,7 +37,7 @@ _ROUTE_MODE_WEIGHT = {"rail": 3.2, "tram": 2.0, "bus": 1.0}
 # RdYlGn scale used everywhere else -- stops are a genuinely different kind
 # of marker (mode emoji, not a filled shape) so a different palette keeps
 # them visually distinguishable from the hexagon/circle/census fill.
-STOP_BLUE_HEX = ["#deebf7", "#9ecae1", "#4292c6", "#2171b5", "#084594"]
+STOP_BLUE_HEX = ["#6aa8d8", "#468cc8", "#2a6fb5", "#13549e", "#083b80"]
 
 
 _MODE_RANK = {"rail": 0, "tram": 1, "bus": 2}

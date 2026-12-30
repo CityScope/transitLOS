@@ -1,4 +1,5 @@
-/* 3D view and the "Buildings" geometry of a  map (only when window.SCORE_CFG.buildings is set: the folder of the buildings' PMTiles).
+/* 3D view and the "Buildings" geometry of a  map (only when window.SCORE_CFG.buildings, or window.VIEW3D_CFG.buildings of a country's page, is set: the folder of the buildings' PMTiles).
+ * A country's buildings carry the score of their cell (`columns` of NATION_CFG) as properties; only an edited scoring is read from the page.
  *
  *   Buildings geometry   a radio besides hexagons / circles / census (from zoom 14; zoomed out it shows the census geometry): every building footprint coloured by the score of its cell (the cell's
  *                        value is the one the Scoring tab computes, through the same `access_override` feature-state of the other geometries).
@@ -9,7 +10,8 @@
  * Colours: one `match` expression on the building's cell (`h3_11`) for the cells on screen, set on the layer after every move: no per-building state.
  */
 (function () {
-  const CFG = window.SCORE_CFG || {};
+  const CFG = window.SCORE_CFG || window.VIEW3D_CFG || {};
+  const NATION = !!window.VIEW3D_CFG;
   if (!CFG.buildings) return;
   const GROUP = 'input[name="__base_group"]';
   const OTHER = /^(hexagons|circles|census):/;
@@ -29,10 +31,18 @@
       m.setLayoutProperty(id, 'visibility', census && low ? 'visible' : 'none');
     }
   }
+  function restoreLayers() { saved.forEach((v, id) => { if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', v); }); saved.clear(); }
+  document.addEventListener('change', (e) => { const t = e.target; if (building && t && t.name === '__base_group' && t.value !== 'building') { building = false; restoreLayers(); refreshBuildings(); } }, true);   // capture: before the page's handler of the new geometry, which has the last word
+  /* the cells of the buildings on screen (colorcols.js scales a column and draws its legend from them) */
+  window.__buildingCells = () => {
+    const cells = new Set();
+    if (building && m.getZoom() >= BUILDING_ZOOM) for (const f of m.queryRenderedFeatures({ layers: probes() })) if (f.properties && f.properties.h3_11) cells.add(f.properties.h3_11);
+    return [...cells];
+  };
   function setBuilding(flag) {
     building = flag;
     if (flag) { applyLevel(); clearTimeout(tm); colourBuildings(); }   // no 200 ms wait at the switch
-    else { saved.forEach((v, id) => { if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', v); }); saved.clear(); }
+    else restoreLayers();
     refreshBuildings();
   }
   let tm = 0, liveReady = false;
@@ -66,8 +76,13 @@
   let cellLoad = null; window.addEventListener('cellvaluesload', () => { clearTimeout(cellLoad); cellLoad = setTimeout(() => { if (building) colourBuildings(); }, 60); });
   async function colourBuildings() {
     if (!building || !m.getLayer('bld-2d')) return;
+    if (NATION) { paintCells(nationColour()); return; }
     let cc = (c) => window.__scoreCellColour ? window.__scoreCellColour(c, 11) : null;
-    if (!liveReady) {   // until the whole city's scores have loaded: the baseline scores of the chunks on screen
+    const by = window.__colorBy || 'level_of_service', column = !!window.__colorCols && window.__colorCols.is(by);
+    if (by !== 'level_of_service') {   // "Color by": the cell's own colour; a column needs no scores
+      if (!column && window.__scoreApi && window.__scoreApi.load) await window.__scoreApi.load();
+      if (!window.__scoreCellColour) return;
+    } else if (!liveReady) {   // until the whole city's scores have loaded: the baseline scores of the chunks on screen
       const cs = new Set(); for (const f of m.queryRenderedFeatures({ layers: probes() })) if (f.properties && f.properties.h3_11) cs.add(f.properties.h3_11);
       if (!cs.size) return;   // the building tiles have not arrived: the next sourcedata / moveend colours them
       if (await loadChunks(cs)) cc = baseColour;
@@ -75,6 +90,18 @@
       if (!window.__scoreCellColour && cc !== baseColour) return;
     }
     if (!building) return;
+    paintCells(cc);
+  }
+  /* a country: the "Color by" column, else the edited scoring, else the score the tiles carry */
+  function nationColour() {
+    const api = window.__scoreApi, cols = (window.NATION_CFG || {}).columns || {}, col = cols[api && api.presetName ? api.presetName() : 'Fit'] || 'level_of_service';
+    const own = new Map(); for (const f of m.queryRenderedFeatures({ layers: probes() })) { const p = f.properties || {}; if (p.h3_11 && p[col] != null) own.set(p.h3_11, p[col]); }
+    const by = window.__colorCols && window.__colorCols.is(window.__colorBy) ? window.__colorCols : null;
+    return (c) => { if (by) return by.cell(c, 11); const v = window.__scoreCellValue && window.__scoreCellValue(c, 11); const x = v ? v.score : own.get(c); return x == null ? null : (window.__scoreRamp || ramp)(x); };
+  }
+  const RAMP = ['#d73027', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#d9ef8b', '#a6d96a', '#66bd63', '#1a9850'];
+  const ramp = (v) => RAMP[Math.max(0, Math.min(8, Math.round(v / 12.5)))];
+  function paintCells(cc) {
     const cells = new Set();
     for (const f of m.queryRenderedFeatures({ layers: probes() })) if (f.properties && f.properties.h3_11) cells.add(f.properties.h3_11);
     const op = opacityOf(cells);   // the slider's opacity, lowered by the "Opacity by" column of the cell a building stands in: {base, per: Map cell -> opacity, low} or a number
@@ -102,19 +129,30 @@
     }
     return per.size ? { base, per, low: window.__opacityOf(field, -Infinity) } : base;   // a cell without a value: the lowest opacity of the mapping
   }
-  /* a click on a building: its own data (the tiles carry what the source has) and the score of the cell it stands in */
-  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  /* a click on a building: the card of its cell (cell_popup.py, mapcards.js) with one line of the building's own data */
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function buildingLine(q) {
+    const has = (v) => v != null && v !== '' && v !== 'null' && v !== 'unknown', out = [], n = (v) => Math.round(v).toLocaleString();
+    if (has(q.use_class)) out.push(esc(String(q.use_class).replace(/_/g, ' ')));
+    if (+q.height_m > 0) out.push('<span>Height</span> ' + n(q.height_m) + ' m');
+    if (+q.floors_above > 0) out.push('<span>Floors</span> ' + n(q.floors_above));
+    if (+q.built_area_m2 > 0) out.push('<span>Floor area</span> ' + n(q.built_area_m2) + ' m²');
+    return out.join(' · ');
+  }
+  function dressCard() {   // the line goes under the card's level of service
+    const card = window.__areaCard; if (!card || card.building) return;
+    window.__areaCard = Object.assign((ctx, opts, help) => {
+      const html = card(ctx, opts, help);
+      return opts.building ? html.replace('<div class="reach"></div>', '<div style="padding:0 14px 10px;font-size:12px">' + opts.building + '</div><div class="reach"></div>') : html;
+    }, { building: true });
+  }
   function showBuilding(e) {
-    const f = e.features && e.features[0]; if (!f || !window.maplibregl) return;
-    const q = f.properties || {}, rows = [];
-    const add = (k, v) => { if (v != null && v !== '' && v !== 'null' && !(typeof v === 'number' && !isFinite(v))) rows.push('<tr><td style="color:#666;padding-right:8px">' + k + '</td><td style="text-align:right">' + esc(v) + '</td></tr>'); };
-    add('Use', q.use_class); add('Height', q.height_m != null ? q.height_m + ' m' : null); add('Floors', q.floors_above);
-    add('Footprint', q.area_m2 != null ? Number(q.area_m2).toLocaleString() + ' m²' : null); add('Floor area', q.built_area_m2 != null ? Number(q.built_area_m2).toLocaleString() + ' m²' : null);
-    add('Residents (night)', q.population_night); add('People (day)', q.population_day); add('Built', q.year_built);
-    const v = q.h3_11 && window.__scoreCellValue ? window.__scoreCellValue(q.h3_11, 11) : null;
-    if (v) { add('Score here', v.score.toFixed(1)); add('Default score', v.base.toFixed(1)); }
-    if (!rows.length) return;
-    new maplibregl.Popup({ closeButton: true, maxWidth: '260px' }).setLngLat(e.lngLat).setHTML('<div style="font:12px sans-serif"><b>Building</b><table>' + rows.join('') + '</table></div>').addTo(m);
+    const f = e.features && e.features[0]; if (!f || !window.__openCellPopup) return;
+    const top = (window.__mapClickPriorityLayers || []).filter((id) => m.getLayer(id));   // a stop or a line on the building opens its own card
+    if ((top.length && m.queryRenderedFeatures(e.point, { layers: top }).length) || (window.__lineAt && window.__lineAt(e.point))) return;
+    const q = f.properties || {}, ll = q.h3_11 && window.h3 ? window.h3.cellToLatLng(q.h3_11) : [e.lngLat.lat, e.lngLat.lng];
+    dressCard();
+    window.__openCellPopup(ll[1], ll[0], { at: e.lngLat, title: 'Building', building: buildingLine(q) });
   }
   function schedule() { clearTimeout(tm); tm = setTimeout(colourBuildings, 200); }
   window.__scoreRepaintBuildings = schedule;
@@ -205,11 +243,13 @@
         let tries = 0; const t = setInterval(() => { if (addOption() || ++tries > 400) clearInterval(t); }, 500);
       }
       document.querySelectorAll(GROUP).forEach((el) => el.addEventListener('change', () => setTimeout(() => { const c = document.querySelector(GROUP + ':checked'); setBuilding(!!c && c.value === 'building'); }, 0)));
+      if (NATION) window.addEventListener('scoringchange', schedule);
+      window.addEventListener('colorbychange', schedule);
       /* finer geometries come in a zoom earlier (census levels) where their tiles do and the stops are gone at street level, where they would hide the cells */
       const levels = (m.getStyle().layers || []).filter((l) => /^census:/.test(l.source || '') && m.getLayer(l.id)), late = new Set();   // the zooms where a level starts and has no tiles before
       levels.forEach((l) => { const z = m.getLayer(l.id).minzoom || 0; if (z && (m.getSource(l.source).minzoom || 0) > z - 1) late.add(z); });
       const earlier = (z) => (z > 0 && z < 24 && !late.has(z) ? z - 1 : z);
-      for (const l of (m.getStyle().layers || [])) {
+      for (const l of (NATION ? [] : m.getStyle().layers || [])) {
         const lay = m.getLayer(l.id); if (!lay) continue;
         if (/^census:/.test(l.source || '')) m.setLayerZoomRange(l.id, earlier(lay.minzoom || 0), earlier(lay.maxzoom || 24));
         else if (/^__stops_/.test(l.id)) m.setLayerZoomRange(l.id, lay.minzoom || 0, 17);

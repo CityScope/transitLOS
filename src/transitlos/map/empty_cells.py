@@ -38,10 +38,11 @@ def at_resolution(empty: pd.DataFrame, res: int, have: Iterable[str], area: Opti
     return pd.DataFrame({"h3_cell": cell_text(t["cell"].to_numpy(np.uint64)).astype(object), **{c: t[c].to_numpy(np.float32) for c in cols}})
 
 
-def add(level: gpd.GeoDataFrame, empty: Optional[pd.DataFrame], res: int) -> gpd.GeoDataFrame:
-    """The hexagons of a level with the empty ones after them; their other columns have no value."""
+def extra_rows(level: gpd.GeoDataFrame, empty: Optional[pd.DataFrame], res: int) -> Optional[gpd.GeoDataFrame]:
+    """The empty hexagons a level lacks, as ``extra_rows`` of the hexagon map: id, scores and outline; None: none."""
     if empty is None or not len(empty):
-        return level
+        return None
     new = at_resolution(empty, res, level["h3_cell"].astype(str).tolist())
-    new = gpd.GeoDataFrame(new[[c for c in new if c in level]].assign(**{level.geometry.name: outlines(new["h3_cell"])}), geometry=level.geometry.name, crs=4326).to_crs(level.crs)
-    return pd.concat([level, new], ignore_index=True) if len(new) else level
+    if not len(new):
+        return None
+    return gpd.GeoDataFrame(new[[c for c in new if c in level]], geometry=outlines(new["h3_cell"]), crs=4326)

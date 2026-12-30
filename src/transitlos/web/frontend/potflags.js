@@ -3,18 +3,22 @@
    the map are marked instead when PART of their people lack transit, or when more housing adds PART to them. A national map has one model for the whole country and those lists in its statistics table, worked out by the
    build (country/potential_areas.py), so it loads nothing for them; under a scoring made in the page they come from the sampled rows of that table. A city map adds up its hexagons. */
 (function () {
-  const COLOUR = ['', '#e91e8c', '#1e6fd9'], SOURCE = 'potential-cells', SLICE = 25, PART = 0.1, FEW = 5, COARSE_ZOOM = 11, FINE_ZOOM = 9;   // SLICE: ms of work before the page gets its turn; FINE_ZOOM: from here on the markers themselves, whatever the map is filled with; FEW: sampled rows an area needs
+  const COLOUR = ['', '#e91e8c', '#1e6fd9'], SOURCE = 'potential-cells', SLICE = 25, PART = 0.1, FEW = 5, COARSE_ZOOM = 11, FINE_ZOOM = { 8: 9, 9: 10, 10: 11 };   // SLICE: ms of work before the page gets its turn; FINE_ZOOM: by the markers' level, from here on the markers themselves, whatever the map is filled with; FEW: sampled rows an area needs
   const WIDTH = ['interpolate', ['linear'], ['zoom'], 7, 1.2, 9, 1, 10, 1.4, 11, 2.2, 13, 3.4, 16, 2.4];
   /* where the hexagons come from: {key(), table(), cells() -> {ids, lon, lat, areas}, value(field, i), own(i) (the hexagon's own density), people(i), score(i) (null while unknown), blocked(i) (half of it or more is water, park, forest or protected: no housing), live()} */
   const src = () => window.__potSource, map = () => window.__mainMap || window.__map;
-  let timer = 0, turn = 0, last = null, curve = null, wait = 0, tries = 0, mine = null, bases = null, drawn = null, res = 9;   // res: the level of the markers
+  let timer = 0, turn = 0, last = null, curve = null, wait = 0, tries = 0, mine = null, bases = null, drawn = null, res = 9;   // res: the level of the markers, known once their file is read
+  const edges = (m) => { const b = m.getBounds(); return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]; };
+  /* the markers are drawn for the view and as much again on every side; a move out of that draws them anew */
+  const around = (m) => { const [w, b, e, t] = edges(m); return [2 * w - e, 2 * b - t, 2 * e - w, 2 * t - b]; };
+  const inside = (m, box) => { if (!box) return true; const v = edges(m); return v[0] >= box[0] && v[1] >= box[1] && v[2] <= box[2] && v[3] <= box[3]; };
   const visible = (m, id) => !!m.getLayer(id) && m.getLayoutProperty(id, 'visibility') !== 'none';
   const shown = (m) => !!mine && visible(m, mine);
   /* the page's own layer (same id, same place among the others, same checkbox) reads the hexagons made here; the coarse census levels get a line of their own, on the tiles they are filled from */
   function own(m) {
     if (mine && m.getSource(SOURCE)) return true;
     const all = (m.getStyle() || {}).layers || [], l = all.find((q) => /^development:/.test(q.id)); if (!l) return false;
-    const next = all[all.findIndex((q) => q.id === l.id) + 1]; mine = l.id; res = +(/h3_(\d+)/.exec(l.id) || [0, 9])[1];
+    const next = all[all.findIndex((q) => q.id === l.id) + 1]; mine = l.id;
     m.addSource(SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2, buffer: 8 }); m.removeLayer(l.id);
     m.addLayer({ id: l.id, type: 'line', source: SOURCE, maxzoom: l.maxzoom || 24, layout: { visibility: (l.layout || {}).visibility || 'none', 'line-join': 'round' },
       paint: { 'line-color': ['match', ['get', 'f'], 1, COLOUR[1], COLOUR[2]], 'line-width': WIDTH } }, next && next.id);
@@ -23,7 +27,7 @@
   }
   /* what the map draws now: {level, layers} a coarse census level, {res} hexagons larger than the markers, {} the markers themselves */
   function view(m) {
-    const z = m.getZoom(); if (z >= FINE_ZOOM + (res > 8 ? 0.5 : 0)) return { name: '' };
+    const z = m.getZoom(); if (z >= (FINE_ZOOM[res] || 9.5)) return { name: '' };
     const on = bases.filter((b) => { const l = m.getLayer(b.id); return l && z >= (l.minzoom || 0) && z < (l.maxzoom || 24) && visible(m, b.id); }), c = on.filter((b) => b.level && m.getLayer(b.id).maxzoom <= COARSE_ZOOM);
     if (c.length) return { level: c[0].level, layers: c.map((b) => b.id), name: c[0].level };
     if (on.some((b) => b.level)) return { name: '' };
@@ -75,13 +79,13 @@
     raise(m);
     const my = ++turn, key = s.key(), q = key && curves(s, key), v = view(m), live = s.live();   // (the table of an area takes the place of the country's when it arrives)
     if (!q) { if (wait++ < 100) later(300); return; }
-    if (drawn && drawn.q === q && drawn.name === v.name && !live) return;
+    if (drawn && drawn.q === q && drawn.name === v.name && !live && inside(m, drawn.box)) return;
     const T = v.name ? fromTable(q, v, live) : null; if (T) { drawMarks(m, v, T); drawn = { q, name: v.name }; wait = 0; return; }
-    const C = s.cells(); if (!C) { if (wait++ < 100) later(300); return; }
-    let missing = false;
+    const C = s.cells(); if (!C) { if (wait++ < 100) later(300); return; } if (C.res !== res) { res = C.res; later(0); return; }
+    let missing = false, box = null;
     if (!last || last.q !== q || live) {
       /* a scoring worked out in the page has a value for the cells in view only: the others keep what they had */
-      const box = live ? m.getBounds() : null, w = box && box.getWest(), e = box && box.getEast(), b = box && box.getSouth(), t = box && box.getNorth(), n = C.ids.length;
+      const [w, b, e, t] = live ? edges(m) : [], n = C.ids.length;
       const same = last && live && last.q === q, flags = same ? last.flags : new Uint8Array(n), more = same ? last.more : new Float32Array(n), old = last; let clock = performance.now();
       for (let i = 0; i < n; i++) {
         if ((i & 1023) === 0 && performance.now() - clock > SLICE) { await new Promise((r) => setTimeout(r, 0)); if (my !== turn) return; clock = performance.now(); }
@@ -95,8 +99,8 @@
     if (v.res || A) {
       const parent = v.res && (C.parents = C.parents || {})[v.res] || (v.res && (C.parents[v.res] = C.ids.map((id) => window.h3.cellToParent(id, v.res))));
       drawMarks(m, v, sum(F.length, v.res ? (i) => parent[i] : (i) => A.ids[A.of[i] - 1], s.people, (i) => F[i], (i) => s.people(i) * last.more[i], 1));
-    } else { lines(m, {}, null); const f = []; for (let i = 0; i < F.length; i++) if (F[i]) f.push(feature(C.ids[i], F[i], i)); put(m, f); }
-    drawn = { q, name: v.name }; wait = 0; if (missing && tries++ < 20) later(300);
+    } else { lines(m, {}, null); const f = [], [w, b, e, t] = box = around(m); for (let i = 0; i < F.length; i++) if (F[i] && C.lon[i] >= w && C.lon[i] <= e && C.lat[i] >= b && C.lat[i] <= t) f.push(feature(C.ids[i], F[i], i)); put(m, f); }
+    drawn = { q, name: v.name, box }; wait = 0; if (missing && tries++ < 20) later(300);
   }
   function later(ms) { clearTimeout(timer); timer = setTimeout(paint, ms); }
   const again = () => { tries = 0; wait = 0; later(60); };
@@ -104,7 +108,7 @@
     const m = map(); if (!m || !m.on || !m.getStyle || !src() || !own(m)) { setTimeout(start, 300); return; }
     ['scoringchange', 'scorelivescn', 'cellvaluesload', 'statsarealoaded', 'potcells'].forEach((e) => window.addEventListener(e, again));
     let was = ''; const look = () => { const on = shown(m) ? 'on ' + view(m).name : ''; if (on !== was) { was = on; again(); } };
-    m.on('moveend', () => { if (shown(m) && src().live()) again(); else look(); }); m.on('zoom', look); m.on('styledata', () => { if (shown(m)) raise(m); look(); }); look();
+    m.on('moveend', () => { if (shown(m) && (src().live() || (drawn && !inside(m, drawn.box)))) again(); else look(); }); m.on('zoom', look); m.on('styledata', () => { if (shown(m)) raise(m); look(); }); look();
   })();
   window.__potFlags = { paint, counts: () => { const n = [0, 0, 0]; if (last) last.flags.forEach((v) => n[v]++); return n; } };
 })();

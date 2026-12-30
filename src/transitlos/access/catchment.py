@@ -1,9 +1,9 @@
-"""Who does each stop serve? Counts (population, jobs, any additive census column) of the H3 cells each stop WINS.
+"""Who does each stop serve? Counts (population, workplaces, any additive census column) of the H3 cells each stop WINS.
 
 A stop wins a cell when it is the station that gives the cell its level of service (the station of the winning slot, `core.recompute_cells*`).
 Which stop wins depends on the scoring, so the catchment is recomputed together with the scores.
 
-    counts = block_counts_to_cells(blocks_gdf, cells, ["population", "lodes_wac_jobsTotal"])    # [nc, ncol] counts per served cell
+    counts = block_counts_to_cells(blocks_gdf, cells, ["population", "lodes_wac_workplaces"])    # [nc, ncol] counts per served cell
     los, slot, prof = core.recompute_cells_fast(res.station, res.dist, prof, params)
     winner = winner_station(res.station, slot)                                                      # station index per cell, -1 none
     totals = stop_catchment(winner, counts.to_numpy(), n_stations)                                  # [S, ncol]
@@ -48,7 +48,7 @@ def stop_catchment(winner: np.ndarray, counts: np.ndarray, n_stations: int) -> n
 
     Args:
         winner: Winning station per cell (-1: none).
-        counts: ``[cells, columns]`` counts (population, jobs...).
+        counts: ``[cells, columns]`` counts (population, workplaces...).
         n_stations: Number of stations.
 
     Returns:

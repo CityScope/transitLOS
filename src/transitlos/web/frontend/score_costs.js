@@ -127,7 +127,7 @@
   const conv = (ppp) => (money === 'real' ? ppp * R.price_level : money === 'price' ? ppp : ppp / R.mean_income);
   function fmtMoney(v) {
     const a = Math.abs(v), sign = v > 0 ? '+' : v < 0 ? '−' : '', n = money === 'income' ? (a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(1) : a.toFixed(3))
-      : (a >= 1e9 ? (a / 1e9).toFixed(2) + 'G' : a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0));
+      : (a >= 1e9 ? +(a / 1e9).toPrecision(3) + 'G' : a >= 1e6 ? +(a / 1e6).toPrecision(3) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0));
     return sign + (money === 'income' ? '' : '$') + n;
   }
 

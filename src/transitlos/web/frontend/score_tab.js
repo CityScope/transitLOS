@@ -174,6 +174,7 @@
   /* the tiles carry one score column per preset the build baked (CFG.bakedCols: preset name -> column): the preset the scoring equals, if any */
   const bakedCol = () => { if (!CFG.baked || !params) return null; const cols = CFG.bakedCols || {}; for (const p of PRESETS) if (cols[p.name] && JSON.stringify(p.params) === JSON.stringify(params)) return cols[p.name]; return defaults && JSON.stringify(params) === JSON.stringify(defaults) ? (cols[PRESETS[0] && PRESETS[0].name] || 'level_of_service') : null; };
   const cbOn = () => !!window.__colorBy && window.__colorBy !== 'level_of_service';   // Color by (score_colorby.js): a column or a difference instead of the level of service
+  const colsOn = () => !!window.__colorCols && window.__colorCols.is(window.__colorBy);   // colorcols.js paints a census column
   const isMap = () => !cbOn() && (mode === 'map' || (mode === 'score' && !!CFG.baked && !window.__scoreEditOn && !!bakedCol()));
   const origFill = new Map();
   /* the layers colour by the score column of the first preset; another baked preset swaps the column in the same expression */
@@ -185,7 +186,7 @@
       const g = guarded.get(id), cur = g ? g[1] : m.getPaintProperty(id, prop);
       if (!origFill.has(id)) { if (!Array.isArray(cur) || JSON.stringify(cur).indexOf('"level_of_service"') < 0) continue; origFill.set(id, JSON.stringify(cur)); }
       const next = JSON.parse(origFill.get(id).split('"level_of_service"').join('"' + col + '"'));
-      if (g) g[1] = next; else m.setPaintProperty(id, prop, next);
+      if (g) g[1] = next; else if (JSON.stringify(cur) !== JSON.stringify(next)) m.setPaintProperty(id, prop, next);   // the same colours again would redraw the map, and this runs whenever it comes to rest
     }
   }
   const needsData = () => !isMap() || !!window.__scoreEditOn || window.__statsTab === 'ranking';
@@ -216,7 +217,7 @@
     }, 20);
   })();
   /* Color by: the colour of a cell for the column (or difference) chosen in the control panel: sequential for a column, diverging for the change of the level of service */
-  const SEQ = ['#f7fbff', '#deebf7', '#c6dbef', '#9ecae1', '#6baed6', '#4292c6', '#2171b5', '#084594'];
+  const SEQ = ['#6aa8d8', '#5898ce', '#4688c4', '#3577b8', '#2666ac', '#19569c', '#0e488e', '#083b80'];
   /* the estimated transit share of a cell (the fitted link of the place with the density and census term of the cell's unit, cell_off.bin): loaded once, the unit shift of each cell worked out per state */
   let shareMap = null, shareTried = false;   // the score -> share mapping of the scoring on show (scoring.json) and the shift of each cell (cell_off.bin)
   async function loadShareMap() {
@@ -252,10 +253,11 @@
     return ramp(SEQ, d[1] > d[0] ? (v - d[0]) / (d[1] - d[0]) : 0.5);
   }
   let cellLoad = null; window.addEventListener('cellvaluesload', () => { clearTimeout(cellLoad); cellLoad = setTimeout(() => { if (window.__colorBy) paint(); }, 60); });   // the values of a census column arrived for the cells in view
-  window.addEventListener('colorbychange', async () => { const m = window.__mainMap || window.__map; if (m) { clearPaint(m); if (cbOn()) { guard(m, true); if (/^(est_share|base_share|diff_)/.test(window.__colorBy)) await ensureStates(); } paint(); } });   // the scores of the cells (loaded on demand on a baked page) for the estimated share and the changes
+  window.addEventListener('colorbychange', async () => { const m = window.__mainMap || window.__map; if (m && colsOn()) { clearPaint(m); guard(m, false); return; } if (m) { clearPaint(m); if (cbOn()) { guard(m, true); if (/^(est_share|base_share|diff_)/.test(window.__colorBy)) await ensureStates(); } paint(); } });   // the scores of the cells (loaded on demand on a baked page) for the estimated share and the changes
   function clearPaint(m) { painted.forEach((v, k) => { const [src, sl, id] = k.split('\u0001'); try { m.removeFeatureState({ source: src, sourceLayer: sl, id }, 'access_override'); } catch (e) {} }); painted.clear(); }
   function paint() {
     const m = window.__mainMap || window.__map; if (!m) return;
+    if (colsOn()) { clearPaint(m); guard(m, false); return; }
     if (isMap()) { clearPaint(m); guard(m, false); useColumn(m, (mode === 'score' && bakedCol()) || ((CFG.bakedCols || {})[PRESETS[0] && PRESETS[0].name]) || 'level_of_service'); return; }
     const layers = cellLayers(m); if (!layers.length) return;
     guard(m, true);
@@ -278,7 +280,7 @@
     if (order.length) status('Recomputed: ' + order.join(', ') + ' · ' + painted.size + ' cells recoloured');   // every repaint (tiles arrive after the data)
     return n;
   }
-  window.__scoreCellColour = (id, r) => { if (isMap()) return null; const v = valueFb(String(id), r); return v ? colour(v[0], v[1]) : null; };   // a cell without a value takes its parent's   // the cell's colour, for the buildings
+  window.__scoreCellColour = (id, r) => { if (colsOn()) return window.__colorCols.cell(id, r); if (cbOn()) return cbColour(String(id), valueFb(String(id), r), r); if (isMap()) return null; const v = valueFb(String(id), r); return v ? colour(v[0], v[1]) : null; };   // a cell without a value takes its parent's   // the cell's colour, for the buildings
   window.__scoreRamp = (v) => ramp(STOPS, v / 100);   // the colour of a score (the buildings before the city's data has loaded)
   window.__scoreCellValue = (id, r) => { const v = valueFb(String(id), r); return v ? { score: v[0], base: v[1] } : null; };   // the score of a cell now and with the default scoring
   async function ensureStates(full) {

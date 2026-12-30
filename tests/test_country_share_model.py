@@ -48,11 +48,23 @@ def test_curves_are_those_of_the_fit():
     np.testing.assert_allclose(sp.ptlos(np.array(d), np.array(m), np.array(h), np.array(v), M.params(FIT)), want.cpu().numpy(), rtol=0.015)
 
 
+def test_only_the_speed_scores_more_than_one():
+    fit = {**FIT, "curves": {**CURVES, "scale": 1.3, "top": 0.78}}
+    p, d, v = M.params(fit), np.array([0.0, 50, 300]), np.array([5.0, 12, 60, 150, 900])
+    assert max(p.mrc) == 1 and p.stop_top == 1
+    assert sp.headway_score(np.array([1.0, 3, 10]), p).max() <= 1.001 and sp.walk_decay(d, 1.0, 0, p).max() <= 1.001
+    assert sp.speed_score(v, p)[3] > 1.5 and sp.speed_score(v, p)[4] == sp.speed_score(v, p)[3]
+    assert sp.ptlos(np.zeros(5), np.full(5, 2), np.full(5, 3.0), v, p).max() <= 1.001
+    for x, w in ((15.0, 100.0), (30.0, 400.0)):      # the scale moves the unit of the speed and nothing else
+        a, b = (sp.ptlos(np.array([w]), np.array([0]), np.array([20.0]), np.array([x]), M.params(f))[0] for f in (fit, FIT))
+        assert a == pytest.approx(1.3 * b, rel=0.02)
+
+
 def test_the_band_of_the_map_holds_the_curves():
     p, b = M.params(FIT), M.preset({**FIT, "curves": {**CURVES, "scale": 1.1}})["band"]
     x, lo, hi = np.array(b["speed"])
     y = sp.speed_score(np.maximum(x, 1.0), M.params({**FIT, "curves": {**CURVES, "scale": 1.1}}))
-    assert (lo <= y + 0.02).all() and (y <= hi + 0.02).all() and b["mode"][0][0] < p.mrc[0] * 1.1 < b["mode"][1][0]
+    assert (lo <= y + 0.02).all() and (y <= hi + 0.02).all() and b["mode"][0][0] < p.mrc[0] < b["mode"][1][0]
 
 
 def test_the_share_rises_in_a_line_and_the_places_around_count(places):

@@ -541,6 +541,10 @@ __AREA_JS__
       (function poll() { if (stateData[key]) return resolve(stateData[key]); if (Date.now() - t0 > 30000) return resolve(null); setTimeout(poll, 120); })();
     });
   }
+  function areaFirst(scopes) {   // percentiles against the level of the area on show
+    var lv = window.__scopeLevel ? window.__scopeLevel() : null;
+    return scopes.sort(function(a, b) { return (b.lv === lv) - (a.lv === lv); });
+  }
   function res9(lng, lat) {   // the res-9 popup files (transitlos.map.popup_cells): county / province, state / community and nation tables
     if (!window.__popup9 || typeof h3 === 'undefined') return Promise.resolve(null);
     var P = window.__popup9(CFG.dir + '/popup9/');
@@ -549,14 +553,14 @@ __AREA_JS__
       var sk = o.ids.state, st = sk ? byKey[sk] : null, list = [];
       if (o.ids.county) {
         var cn = null; if (st) (st.counties || []).forEach(function(c) { if (String(c.id) === String(o.ids.county)) cn = c.name; });
-        list.push([cn || (CFG.labels && CFG.labels.county) || 'County', 'county_' + o.ids.county]);
+        list.push([cn || (CFG.labels && CFG.labels.county) || 'County', 'county_' + o.ids.county, 'county']);
       }
-      if (sk) list.push([st ? st.name : sk, 'state_' + sk]);
-      list.push([CFG.nation_name || 'Nation', 'nation']);
+      if (sk) list.push([st ? st.name : sk, 'state_' + sk, 'state']);
+      list.push([CFG.nation_name || 'Nation', 'nation', 'nation']);
       return Promise.all(list.map(function(x) { return P.q(x[1]); })).then(function(tabs) {
         var scopes = [];
-        list.forEach(function(x, i) { var t = tabs[i]; if (t) scopes.push({name: x[0], pct: function(k, v) { return t[k] ? window.__pctInQuantiles(t[k], v) : null; }}); });
-        return {cell: o.cell, row: o.row, scopes: scopes};
+        list.forEach(function(x, i) { var t = tabs[i]; if (t) scopes.push({lv: x[2], name: x[0], pct: function(k, v) { return t[k] ? window.__pctInQuantiles(t[k], v) : null; }}); });
+        return {cell: o.cell, row: o.row, scopes: areaFirst(scopes)};
       });
     }).catch(function() { return null; });
   }
@@ -592,11 +596,11 @@ __AREA_JS__
         var st = byKey[key], scopes = [], ci = d.county ? d.county[i] : -1;
         if (ci >= 0 && !CFG.split) {
           var sub = subset(key, 'county', ci);
-          scopes.push({name: st.counties[ci].name, pct: function(k, v) { return sub[k] ? window.__pctInArray(sub[k], v) : null; }});
+          scopes.push({lv: 'county', name: st.counties[ci].name, pct: function(k, v) { return sub[k] ? window.__pctInArray(sub[k], v) : null; }});
         }
-        scopes.push({name: st.name, pct: function(k, v) { return d[k] ? window.__pctInArray(d[k], v) : null; }});
-        scopes.push({name: 'Nation', pct: function(k, v) { return nationQ && nationQ[k] ? window.__pctInQuantiles(nationQ[k], v) : null; }});
-        return {cell: cell, row: row, scopes: scopes};
+        scopes.push({lv: 'state', name: st.name, pct: function(k, v) { return d[k] ? window.__pctInArray(d[k], v) : null; }});
+        scopes.push({lv: 'nation', name: 'Nation', pct: function(k, v) { return nationQ && nationQ[k] ? window.__pctInQuantiles(nationQ[k], v) : null; }});
+        return {cell: cell, row: row, scopes: areaFirst(scopes)};
       });
     }
   }
@@ -612,6 +616,7 @@ __AREA_JS__
       sp.style.left = left;
       var sb = document.getElementById('statsButton');   // the round stats button sits under the toolbar on short windows
       if (sb) sb.style.left = left;
+      document.documentElement.style.setProperty('--corner-left', left);   // the button bar follows
     }
     if (ad) { var narrow = window.innerWidth < 900; ad.style.top = narrow ? '56px' : '10px'; ad.style.left = narrow ? '10px' : 'calc(var(--tl-left, 0px) + 156px)'; }
   }

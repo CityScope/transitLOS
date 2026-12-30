@@ -18,7 +18,7 @@ if TYPE_CHECKING:   # names of the annotations only
 import json
 import os
 import re
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Sequence
 
 import numpy as np
 
@@ -27,6 +27,7 @@ from fancymaps.sampling import celltable
 POPUP_RES = 9
 CHUNK_RES = 6
 DIRNAME = "popup9"
+COARSE_RES = (5, 7, 8)
 _SKIP = {"h3", "h3_cell", "geometry", "_i", "GEOID", "geoid"}
 
 
@@ -47,6 +48,15 @@ def _quantiles(a: np.ndarray, n: int) -> Optional[List]:
     if len(a) < 2:
         return None
     return [_num(x) for x in np.percentile(a, np.linspace(0, 100, n))]
+
+
+def _classes(df: Any, cols: Sequence[str]) -> dict:
+    """``{"landuse": class per cell}`` from the land use shares among ``cols``; empty without them."""
+    import pandas as pd
+    from pygeofeatures.landuse.worldwide.osm import SHARE_COLUMNS, majority
+
+    have = [c for c in SHARE_COLUMNS if c in cols]
+    return {"landuse": majority(pd.DataFrame({c: np.asarray(df[c], float) for c in have}))} if have else {}
 
 
 def write_popup_cells(cells: pd.DataFrame, out_dir: str, scopes: Dict[str, Iterable], wide: Iterable[str] = (), cols: Optional[List[str]] = None,
@@ -78,8 +88,9 @@ def write_popup_cells(cells: pd.DataFrame, out_dir: str, scopes: Dict[str, Itera
     V = np.column_stack([pd.to_numeric(df[c], errors="coerce").to_numpy(dtype="float64") for c in cols]) if cols else np.zeros((len(df), 0))
     ids = df[cell_col].astype(str).to_numpy()
     sc = {k: np.asarray(list(v), dtype=object) for k, v in scopes.items()}
-    celltable.write(base, np.array([int(c, 16) for c in ids], np.uint64), {c: V[:, j] for j, c in enumerate(cols)}, chunk_res, {k: [None if (x is None or x != x) else str(x) for x in v] for k, v in sc.items()},
-                    {"scopes": list(sc)})
+    celltable.write(base, np.array([int(c, 16) for c in ids], np.uint64), {c: V[:, j] for j, c in enumerate(cols)}, chunk_res,
+                    {**{k: [None if (x is None or x != x) else str(x) for x in v] for k, v in sc.items()}, **_classes(df, cols)}, {"scopes": list(sc)})
+    write_coarse_cells(df[[cell_col, *cols]], base)
     wide = set(wide)
     for k, arr in sc.items():
         n = 101 if k in wide else 21
@@ -121,6 +132,28 @@ def world_quantiles(frames: Iterable, out_path: str, cols: Optional[List[str]] =
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(tab, f, separators=(",", ":"))
     return out_path
+
+
+def write_coarse_cells(cells: pd.DataFrame, base: str, resolutions: Sequence[int] = COARSE_RES) -> None:
+    """``<base>/r<res>/``: the columns of the res-9 cells over their parents (each by its kind), for the colours of coarse hexagons.
+
+    Args:
+        cells: Cell ids (first column) and numeric columns.
+        base: The ``popup9`` folder.
+        resolutions: Resolutions of the parents.
+    """
+    import h3
+    import polars as pl
+    from pycensus.resample import aggregate
+
+    cell_col, cols = cells.columns[0], list(cells.columns[1:])
+    table = pl.from_pandas(cells).with_columns(pl.col(cols).cast(pl.Float64).fill_nan(None))
+    for res in resolutions:
+        up = [h3.cell_to_parent(c, res) for c in table[cell_col].to_list()]
+        out = aggregate(table.with_columns(pl.Series("_parent", up)), "_parent", cols)
+        kept = [c for c in cols if c in out.columns]
+        celltable.write(os.path.join(base, f"r{res}"), np.array([int(c, 16) for c in out["_parent"].to_list()], np.uint64),
+                        {c: out[c].to_numpy().astype(float) for c in kept}, max(res - 4, 1), _classes(out, kept))   # coarse views read many cells: larger files
 
 
 def write_popup_source(cells: pd.DataFrame, key: str, out_dir: str, county: Optional[gpd.GeoDataFrame] = None) -> str:

@@ -34,3 +34,7 @@ transitLOS is organised by topic. Every module lives in the package of the thing
 | `transitlos..frontend` | `transitlos.web.frontend` |
 
 `transitlos.scoring` imports `Curve`, `ScoreParams` and `DEFAULT` on first use, so the pure formulas still need only the standard library.
+
+## Cache
+
+Nothing is written into the working folder. Order of the cache folder: argument `cache_dir`; `transitlos.cache.set_cache_dir(path)`; `$TRANSITLOS_CACHE_DIR`; `geohierarchy.set_cache_root(path)`; `$PTLOS_CACHE_DIR`; `<temporary folder>/ptlos-cache`. OpenStreetMap extracts go into its `osm` folder (`transitlos.cache.get_osm_dir()`).

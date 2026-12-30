@@ -31,7 +31,7 @@
     if (fx && fx.still && !fx.ready()) {   // the scenarios are not loaded: the base of the level on show, from the build
       fx.still().then(function(q) {
         if (!q || fx.ready() || (window.__scoreNeedRows && !window.__scoreRows && !scoreSum.money)) return;
-        var v = q.money && q.money.build; out.innerHTML = '<b>' + fmtNum(q.score, 2) + '</b>' + (v ? ' &nbsp;|&nbsp; network <b>' + fmtMusd(v) + '</b> &middot; <b>' + fmtUsd(v * 1e6 / q.people) + '</b> per person' : '');
+        var v = q.money && q.money.build; out.innerHTML = '<b>' + fmtNum(q.score, 1) + '</b>' + (v ? ' &nbsp;|&nbsp; network <b>' + fmtMusd(v) + '</b> &middot; <b>' + fmtUsd(v * 1e6 / q.people) + '</b> per person' : '');
       });
       if (window.__scoreNeedRows && !window.__scoreRows && !scoreSum.rows) { scoreSum.rows = true; window.__scoreNeedRows().then(function() { scoreSum.money = true; refreshTopBar(); }).catch(function() {}); }   // the price level of the city
     }
@@ -46,7 +46,7 @@
       fx.summary(want).then(function(sm) { scoreSum = { id: want, key: sig, sm: sm, busy: false, rows: scoreSum.rows, money: scoreSum.money }; refreshTopBar(); }).catch(function() { scoreSum.busy = false; });
     }
     var sm = scoreSum.id === want ? scoreSum.sm : null, f = [], nv = networkValueMusd(), pop = areaPeople() || (sm && sm.people);
-    if (sm) f.push('<b>' + fmtNum(sm.score, 2) + '</b>');
+    if (sm) f.push('<b>' + fmtNum(sm.score, 1) + '</b>');
     if (sm && want !== 'base' && sm.change != null && isFinite(sm.change)) f.push((sm.change >= 0 ? '+' : '') + fmtNum(sm.change, 1) + ' points');
     if (window.__scoreNeedRows && !window.__scoreRows && !scoreSum.rows) { scoreSum.rows = true; var known = function() { scoreSum.money = true; refreshTopBar(); }; window.__scoreNeedRows().then(known).catch(known); }   // the price level and the fleet of the city, or the same money would read differently once the Ranking tab is open
     var plv = (window.__money && __money.me && __money.me.price_level > 0) ? __money.me.price_level : 1, row = (window.__scoreRows || []).filter(function(r) { return r.city === window.__scoreMe; })[0], fleet = sm && sm.money || (topArea() === 'metro' && row && row.money), own = sm && !sm.local && sm.vehicles && fleet && window.__money ? __money.scenario(fleet, sm.vehicles).invest : null,
@@ -96,9 +96,9 @@
       // Item 3 (verbatim user request): "instead of access xx I would like
       // to have just the number xxx" -- bare value, no "access" label.
       var sv = window.__scopeScore ? window.__scopeScore() : null;   // scope maps: the score follows the map centre
-      if (sv != null) fields.push('<b>' + fmtNum(sv, 2) + '</b>' + (window.__scopeNetText ? window.__scopeNetText() : ''));
-      else if (window.__areaScore && window.__areaScore() != null) fields.push('<b>' + fmtNum(window.__areaScore(), 2) + '</b>');
-      else if (base && base.access != null) fields.push('<b>' + fmtNum(base.access, 2) + '</b>');
+      if (sv != null) fields.push('<b>' + fmtNum(sv, 1) + '</b>' + (window.__scopeNetText ? window.__scopeNetText() : ''));
+      else if (window.__areaScore && window.__areaScore() != null) fields.push('<b>' + fmtNum(window.__areaScore(), 1) + '</b>');
+      else if (base && base.access != null) fields.push('<b>' + fmtNum(base.access, 1) + '</b>');
       var nv = networkValueMusd(), pop = areaPeople();
       if (nv != null) fields.push('network <b>' + fmtMusd(nv) + '</b>');
       if (nv != null && pop) fields.push('<b>' + fmtUsd(nv * 1e6 / pop) + '</b> per person');
@@ -106,7 +106,7 @@
     } else {
       var lc = ed.lastCompute ? ed.lastCompute() : null;
       if (lc && lc.ok) {
-        if (lc.new_access != null) fields.push('<b>' + fmtNum(lc.new_access, 2) + '</b>');
+        if (lc.new_access != null) fields.push('<b>' + fmtNum(lc.new_access, 1) + '</b>');
         var nv2 = networkValueMusd(), pop2 = areaPeople();
         if (nv2 != null) fields.push('network <b>' + fmtMusd(nv2 + (lc.cost_musd || 0)) + '</b>' + (pop2 ? ' &middot; <b>' + fmtUsd((nv2 + (lc.cost_musd || 0)) * 1e6 / pop2) + '</b> per person' : ''));
         if (lc.cost_musd != null) fields.push('investment <b>' + fmtMusd(lc.cost_musd) + '</b>' + (pop2 ? ' &middot; <b>' + fmtUsd(lc.cost_musd * 1e6 / pop2) + '</b> per person' : ''));

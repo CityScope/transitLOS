@@ -9,7 +9,7 @@ import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import geopandas as gpd
 import h3
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from typing import Union
 
 H3_LEVELS = (5, 7, 8, 9, 10, 11)      # the resolutions of the map
-MARKER_RES = 8      # the level of the markers (map/build/city_map.py: development)
+MARKER_RES = 9      # the level of the markers (map/build/city_map.py: development)
 MARKER_COLUMNS = ["population_per_km2_buffer_1km", "pop_density", "population", "level_of_service", "level_of_service_literature", "unbuildable_share"]
 
 
@@ -66,17 +66,37 @@ def units(spec: CountrySpec, d: pd.DataFrame, table: Optional[pd.DataFrame]) -> 
     return out
 
 
-def share_levels(spec: CountrySpec, out_dir: Union[str, Path]) -> Optional[dict]:
-    """``share_level.json``: which geography the observed transit share of every place comes from (``transitlos.web.share_level``); None if no unit has a survey."""
-    from ..web import share_level
+def share_levels(spec: CountrySpec, out_dir: Union[str, Path], names: Optional[Callable] = None) -> Optional[int]:
+    """The survey areas of the observed transit shares (``transitlos.web.survey_areas``); their number, None if no unit has a survey.
 
-    column, parts = "transit_commute_share_polygon_type", []
+    Args:
+        spec: The country.
+        out_dir: Folder of the map.
+        names: ``names`` of :func:`transitlos.web.survey_areas.write`.
+    """
+    from ..fit.survey_year import survey_years
+    from ..web import survey_areas
+
+    areas, parts = [], []
     for code in spec.finished():
-        f = spec.unit(code) / "results" / "core" / "h3_grid.parquet"
-        if f.is_file() and column in pq.read_schema(f).names:
-            parts.append(pd.read_parquet(f, columns=["h3_cell", column]).rename(columns={column: "level"}))
-    parts = [p for p in parts if p["level"].isin(list(share_level.NAMES)).any()]
-    return share_level.write(Path(out_dir) / spec.web, pd.concat(parts, ignore_index=True)) if parts else None
+        f = spec.unit(code) / "results" / "outcomes.parquet"
+        if not f.is_file():
+            continue
+        a = gpd.read_parquet(f, columns=["GEOID", "share_tc", "polygon_type", "survey_date", "geometry"]).to_crs(4326)
+        a = a[np.isfinite(a["share_tc"]) & a["polygon_type"].isin(list(survey_areas.NAMES))]
+        if not len(a):
+            continue
+        areas.append(a.assign(unit=code, level=a["polygon_type"].map(survey_areas.NAMES), share=a["share_tc"], year=survey_years(a["survey_date"])))
+        folder, table = spec.unit(code) / "scoring", spec.downloads(code) / "h3_res11.parquet"
+        d = pd.read_parquet(folder / "fit_cells_national.parquet", columns=["h3", "pop", "los_fit"]).rename(columns={"los_fit": "Fit"}).drop_duplicates("h3")
+        d = d[d["pop"] > 0].merge(pd.read_parquet(folder / "scores_default.parquet", columns=["h3", "los"]).rename(columns={"los": "Literature"}).drop_duplicates("h3"), on="h3", how="left")
+        have = pq.read_schema(table).names
+        walk = {f"{k}_commute_share": f"{k}_share" for k in ("walk", "active") if f"{k}_commute_share" in have}
+        d = d.merge(pd.read_parquet(table, columns=["h3_cell", *walk]).rename(columns={"h3_cell": "h3", **walk}).drop_duplicates("h3"), on="h3", how="left")
+        parts.append(d.assign(h3=np.array([int(c, 16) for c in d["h3"]], np.uint64)))
+    if not areas:
+        return None
+    return survey_areas.write(Path(out_dir) / spec.web, pd.concat(areas, ignore_index=True), pd.concat(parts, ignore_index=True).drop_duplicates("h3"), ["Fit", "Literature"], names)
 
 
 def scoring_pack(spec: CountrySpec, out_dir: Union[str, Path], presets: list, tag: str = "national") -> dict:
@@ -103,9 +123,7 @@ def scoring_pack(spec: CountrySpec, out_dir: Union[str, Path], presets: list, ta
         st[i, :w], di[i, :w] = np.stack(d["st"].iloc[i].to_numpy()), np.stack(d["di"].iloc[i].to_numpy())
     d = d.drop(columns=["st", "di"])
     z = np.load(spec.scoring / "profiles.npz")
-    mode, h, v = z["mode"].copy(), z["h"], z["v"].copy()
-    for m, (lo, hi) in spec.speed_clip.items():
-        v = np.where(mode == m, np.clip(v, lo, hi), v)
+    mode, h, v = z["mode"].copy(), z["h"], z["v"]       # the real speeds: the curve of the score limits them
     h = np.where((h > spec.headway_max) & (h < spec.headway_max + 5), spec.headway_max + 5, h)      # past the step of the sampled headway curve: these services count nothing, as in the tables
     used = np.unique(st[st >= 0])          # only the stations somebody can walk to
     new = np.full(len(mode), -1, np.int32)
@@ -149,3 +167,12 @@ def markers(spec: CountrySpec, out_dir: Union[str, Path]) -> int:
 
     d = pd.concat([cells(spec, c, MARKER_RES).reindex(columns=["h3_cell", *MARKER_COLUMNS]) for c in spec.finished()], ignore_index=True)
     return marker_cells.write(Path(out_dir) / spec.web / "markers.bin.gz", d, MARKER_COLUMNS)
+
+
+def share_years(spec: CountrySpec) -> str:
+    """Years of the surveys of the observed transit shares, as text."""
+    from ..fit.survey_year import survey_years
+    from ..web.survey_areas import year_text
+
+    files = [f for f in (spec.unit(code) / "results" / "outcomes.parquet" for code in spec.finished()) if f.is_file()]
+    return year_text(y for f in files for y in survey_years(pd.read_parquet(f, columns=["survey_date"])["survey_date"]))

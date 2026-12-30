@@ -110,7 +110,7 @@
           },
           paint: {
             'icon-color': ['interpolate', ['linear'], ['coalesce', ['get', 'stop_score'], 0],
-              0, '#deebf7', 25, '#9ecae1', 50, '#4292c6', 75, '#2171b5', 100, '#084594'],
+              0, '#6aa8d8', 25, '#468cc8', 50, '#2a6fb5', 75, '#13549e', 100, '#083b80'],
             'icon-halo-color': '#000000', 'icon-halo-width': 1.6,
           },
         });
@@ -123,7 +123,7 @@
           layout: {
             'text-font': ['Noto Sans Regular'],
             'text-field': ['case', ['has', 'stop_score'],
-              ['number-format', ['get', 'stop_score'], { 'min-fraction-digits': 2, 'max-fraction-digits': 2 }], ''],
+              ['to-string', ['round', ['get', 'stop_score']]], ''],
             'text-size': 9, 'text-offset': [0, 1.15], 'text-anchor': 'top',
             'text-allow-overlap': true, 'text-ignore-placement': true,
           },

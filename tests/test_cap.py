@@ -51,3 +51,14 @@ def test_speed_above_one_counts():
     assert abs(float(sp.speed_score(30.0, p)) - 1) < 1e-3 and float(sp.speed_score(120.0, p)) > 1.9
     assert b / a > 1.2 and c / a > 1.9 and c > 1
     assert float(sp.ptlos(one(100.0), one(2), one(1.0), one(45.0), p)[0]) > 1.2 * float(sp.ptlos(one(100.0), one(2), one(1.0), one(30.0), p)[0])
+
+
+def test_a_stop_is_never_worth_more_than_the_limit():
+    """``stop_top`` holds before the walk, in numpy and in the C core."""
+    rng = np.random.default_rng(2)
+    n = 500
+    mode, h, v, d = rng.integers(0, 3, n), rng.uniform(2, 60, n), rng.uniform(5, 90, n), rng.uniform(0, 1500, n)
+    free, top = sc.ScoreParams(), sc.ScoreParams(stop_top=0.4)
+    assert np.allclose(sc.stop_score(mode, h, v, top), np.minimum(sc.stop_score(mode, h, v, free), 0.4))
+    for p in (free, top):
+        assert np.allclose(core.ptlos_array(d, mode, h, v, p), sc.ptlos(d, mode, h, v, p), atol=1e-6)

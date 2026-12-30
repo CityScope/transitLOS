@@ -438,7 +438,7 @@
       streetsCb.dispatchEvent(new Event('change'));
     }
     // (b) halve whatever shape opacity is currently in effect. This is the
-    // global multiplier the "Hex/circle/census opacity" slider drives; the
+    // global multiplier the "Opacity" slider drives; the
     // data-driven opacity-by-field/contrast system multiplies on top of it
     // inside `opacityFromField`, so a 0.5x here halves the *rendered*
     // opacity of every shape feature whatever the field settings are.

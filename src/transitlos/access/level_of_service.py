@@ -230,3 +230,18 @@ def compute_level_of_service(
     result["level_of_service"] = ceil_to_grid_array(result["access_score"].to_numpy()) * 100.0
     result = result.drop(columns=["access_score"])
     return result
+
+
+def discretize_score(scores: np.ndarray, bin_width: float = 5.0) -> np.ndarray:
+    """Round scores to multiples of `bin_width` within [0, 100].
+
+    Args:
+        scores: `level_of_service` values (0-100); NaN stays.
+        bin_width: Bin width in score points.
+
+    Returns:
+        Array of the same shape.
+    """
+    snapped = np.round(scores / bin_width) * bin_width
+    snapped = np.round(snapped, 10)
+    return np.clip(snapped, 0.0, 100.0)

@@ -11,6 +11,7 @@ A study describes its country once (:class:`transitlos.country.spec.CountrySpec`
     packs     what the browser needs to score the country again (stations, sampled cells, development markers)
     page      the scripts and the look of the page
     build     all of them, in order
+    memsched  runs heavy jobs in memory-capped processes as the free memory allows
 
 Every unit keeps ``<units folder>/<unit id>/results/...`` and ``.../scoring/...``; the national files are in ``data/``.
 """

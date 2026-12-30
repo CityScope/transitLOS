@@ -19,7 +19,7 @@ LOS_COLUMNS = ("level_of_service", "level_of_service_literature")
 #: columns of the table that are not data of a cell
 SKIP = {"h3_cell", "equity_curve", "correlation", "h3"}
 
-_DENSITY = re.compile(r"^(worldpop_population|population|pop_jobs_total)_per_km2_buffer_(1|3)km$|^transit_(commute_)?share$")
+_DENSITY = re.compile(r"^(worldpop_population|population|pop_workplaces_total)_per_km2_buffer_(1|3)km$|^transit_(commute_)?share$")
 
 
 def _is_column(v: Any, n: int) -> bool:

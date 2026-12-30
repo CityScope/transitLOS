@@ -201,7 +201,7 @@ def _shape_popup_js() -> str:
     # non-US city).
     # Real bug (2026-08-28, live Hamburg/Taipei maps): this list mirrored
     # only PART of pipeline.py's `CENSUS_COLUMN_PREFIXES` -- missing
-    # 'destatis_' (Germany), 'ba_' (Germany jobs source, carries no
+    # 'destatis_' (Germany), 'ba_' (Germany workplaces source, carries no
     # population but harmless to include), 'dhc_' (US decennial),
     # 'acs3_'/'acs1_' (other ACS vintages) and 'estadisticaad_'
     # (Andorra's other source). Any city whose only matching candidate
@@ -543,7 +543,7 @@ def _stats_panel_helper_js() -> str:
         "}\n"
         "function __fieldUnitSuffix(key) {\n"
         "  var k = String(key || '').toLowerCase();\n"
-        "  if (k === 'jobs_density') return ' (jobs/km\\u00b2)';\n"
+        "  if (k === 'workplaces_density') return ' (workplaces/km\\u00b2)';\n"
         "  if (k.indexOf('density') >= 0) return ' (pop/km\\u00b2)';\n"
         "  if (__isPercentField(key)) return ' (%)';\n"
         "  if (k.indexOf('kmh') >= 0 || k.indexOf('km_h') >= 0) return ' (km/h)';\n"

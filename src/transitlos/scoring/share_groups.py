@@ -43,7 +43,7 @@ THIRDS = {
     "foreign": ("Foreign born", ("foreign_born_share",)),
     "under18": ("People under 18", ("under18_share",)),
     "over65": ("People over 65", ("over65_share",)),
-    "jobs": ("Jobs density", ("jobs_density",)),
+    "workplaces": ("Workplaces density", ("workplaces_density",)),
     "household": ("Household size", ("householdSizeMean", "mean_household_size", "statcan_householdSizeMean", "ine_householdSizeMean", "cbs_householdSizeMean", "inegi_occupantsPerDwellingMean")),
     "renters": ("Renters", ("renter_households_share", "renter_rate", "renter_share", "cbs_renter_rate")),
     "rent": ("Rents", ("rent_per_home_mean", "rent_per_m2_mean")),

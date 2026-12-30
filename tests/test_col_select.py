@@ -26,7 +26,7 @@ def test_the_template_follows_the_topics_and_keeps_counts_and_shares():
                  "Election national: other share", "Election municipal: turnout rate", "Rent per m2", "Price per m2", "Owner households share", "Median year built",
                  "Dwellings per building", "WorldPop population", "UN metro area population", "Functional area population"):
         assert must in names, must
-    assert "Municipality population" not in names and "Jobs density" not in names      # not in the simplified list any more
+    assert "Municipality population" not in names and "Workplaces density" not in names      # not in the simplified list any more
     assert len(set(names)) == len(names)
 
 

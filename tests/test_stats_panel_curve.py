@@ -83,7 +83,8 @@ def test_curves_fitted_in_the_page_are_those_of_the_build():
                 flags = pg.evaluate("""([code, data]) => { const r = new Function(code + 'return [__potCurve, __potCells];')(), q = r[1](data, r[0](data, {field: 'population_per_km2_buffer_1km'})), f = Array(data.pop_density.length).fill(0);
                     q.row.forEach((i, k) => { f[i] = q.flag[k]; }); return f; }""", [JS.read_text(), {"population_per_km2_buffer_1km": d.tolist(), "pop_density": own.tolist(), "level_of_service": y.tolist(),
                                     "population": pop.tolist(), "unbuildable_share": ub.tolist()}])
-                here = potential.potential_flags(d, y, fit, unbuildable=ub, own_density=own)
+                two = potential.fit_potential(d, y, pop, unbuildable=ub, own_density=own)
+                here = potential.potential_flags(d, y, two, unbuildable=ub, own_density=own)
                 here = np.where(here == "more_transit", 1, np.where(here == "more_housing", 2, 0))
                 assert (np.array(flags) == here).mean() > 0.985 and (here == 1).sum() > 20 and (here == 2).sum() > 20
         browser.close()

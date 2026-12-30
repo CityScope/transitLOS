@@ -462,7 +462,7 @@
       }
       per[s.id] = { sc, chg, inv };
     }
-    const cnt = [];   // the count columns of the cells (people, jobs, age groups ...) summed over each unit
+    const cnt = [];   // the count columns of the cells (people, workplaces, age groups ...) summed over each unit
     for (let k = 1; k < D.ncol; k++) { const v = new Float64Array(n); for (let c = 0; c < D.nc; c++) if (ix.u[c] >= 0) v[ix.u[c]] += D.counts[c * D.ncol + k]; cnt.push({ name: ((D.meta.count_labels || [])[k]) || 'Column ' + k, v }); }
     return { ix, per, pop, cnt };
   }

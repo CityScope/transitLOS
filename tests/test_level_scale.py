@@ -24,12 +24,12 @@ CURVES = {"headway": {"kind": "pieces", "ref": 3.0, "edges": [], "e": [0.5]}, "w
 
 
 @pytest.mark.parametrize("scale", [1.0, 1.04, 1.3])
-def test_scale_goes_to_speed_and_then_to_the_modes(scale):
+def test_scale_goes_to_speed_alone(scale):
     from transitlos.scoring import params as sp
 
     one, two = (share_model.params({"curves": {**CURVES, "scale": s}}) for s in (1.0, scale))
     mode, h, v = np.array([0, 1, 2]), np.array([5.0, 10.0, 30.0]), np.array([12.0, 25.0, 60.0])
     np.testing.assert_allclose(sp.stop_score(mode, h, v, two), scale * np.asarray(sp.stop_score(mode, h, v, one)), rtol=1e-3)
     ref = share_model.specs({"curves": {**CURVES, "scale": scale}})["speed"]["ref"]
-    assert 25 <= ref <= 30 and (two.mrc[2] == 1 or ref == 25)
+    assert ref <= 30 and max(two.mrc) == 1
     assert max(two.headway_curve.y) <= 1 and max(two.walk_curve.y) <= 1

@@ -23,7 +23,7 @@
   }
   window.__corEnsure = ensure;
   window.__renderCorrelationBy = function (area, target) {
-    const cols = shown(area).concat([target, 'population', 'population_per_km2_buffer_3km', 'population_density', 'pop_jobs_density', 'jobs_and_population_density']);
+    const cols = shown(area).concat([target, 'population', 'population_per_km2_buffer_3km', 'population_density', 'pop_workplaces_density', 'workplaces_and_population_density']);
     if (!lazyNames(area, cols).length) { origBy(area, target); return; }
     const host = document.getElementById('corBars'), sum = document.getElementById('corSummary');
     if (sum) sum.innerHTML = ''; if (host) host.innerHTML = '<div style="padding:8px;color:#888;">...</div>';
@@ -35,7 +35,7 @@
     if (window.__statsTab !== 'correlation') return;
     let area = null; try { area = window.__mainArea ? window.__mainArea('cor') : null; } catch (e) { area = null; }
     if (!area || pre[area]) return;
-    pre[area] = 1; try { ensure(area, shown(area).concat(['population', 'population_per_km2_buffer_3km', 'population_density', 'pop_jobs_density', 'jobs_and_population_density'])); } catch (e) { /* the panel is not ready */ }
+    pre[area] = 1; try { ensure(area, shown(area).concat(['population', 'population_per_km2_buffer_3km', 'population_density', 'pop_workplaces_density', 'workplaces_and_population_density'])); } catch (e) { /* the panel is not ready */ }
   }, 1500);
   }
   window.addEventListener('load', init);

@@ -71,7 +71,7 @@
       wsum: p.w_mode + p.w_speed + p.w_headway,
       th: prep(p.headway_curve), tv: prep(p.speed_curve), tw: prep(p.walk_curve),
       ws: p.walk_speed, tp: p.plateau_m / p.walk_speed / 60,
-      cap: p.cap !== false,
+      cap: p.cap !== false, top: p.stop_top == null ? Infinity : p.stop_top,
       ot: p.out_transform && p.out_transform.kind === 'log1p' ? { eps: p.out_transform.eps, ref: p.out_transform.ref } : null,
     };
   }
@@ -105,7 +105,7 @@
         const core = S.wms === 0 ? 1 : Math.pow(Math.pow(mr, p.w_mode) * Math.pow(sp, p.w_speed), 1 / S.wms);
         r = core * Math.pow(f, p.w_headway);
       }
-      out[i] = r > 1 && S.cap ? 1 : r;
+      out[i] = Math.min(r > 1 && S.cap ? 1 : r, S.top);
     }
     return out;
   }

@@ -187,9 +187,9 @@ def _finite_domain(series: pd.Series) -> tuple[float, float]:
 # matches a native-level name decides its rank; unknown names rank as the finest so they never hide a known coarser level.
 _LEVEL_COARSENESS = (
     (r"nation|country|national", 0), (r"state|region|autonom|canton|prefecture", 1), (r"metro|cbsa|urban area|conurb", 2),
-    (r"province|county|department|kreis|governorate", 3), (r"municipal|place|city|comuna|locality|parish|town|borough|stadtteil|ortsteil|delegaci", 4),
-    (r"district|distrito|neighbo|ward|zone|zona|sub-area", 5), (r"tract|section|secci|statistical area|ageb|block group|bezirk|census area", 6),
-    (r"block|manzana|grid|cell|h3|hex|raster", 7),
+    (r"province|county|department|kreis|governorate", 3), (r"municipal|place|city|comuna|locality|parish|town|borough|stadtteil|ortsteil|delegaci|village|gemeinde|kommun|zip", 4),
+    (r"district|distrito|neighbo|ward|zone|zona|sub-area", 5), (r"tract|section|secci|statistical area|ageb|block group|bezirk|census area|precinct|poll|wahlbezirk|quarter", 6),
+    (r"block|manzana|grid|cell|h3|hex|raster|building|polygon", 7),
 )
 
 

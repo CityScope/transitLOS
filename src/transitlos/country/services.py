@@ -47,7 +47,7 @@ def signs(spec: CountrySpec, extracts: Iterable[Path]) -> Callable:
     whole towns.
     """
     feeds: List[Path] = sorted(p for p in spec.feeds.iterdir() if (p / "stops.txt").is_file())
-    from pyGTFSHandler.downloaders.osm import load_bus_lines
+    from pygeofeatures.transport.transit_lines import load_bus_lines
 
     stops, calls = load_bus_lines(extracts)
     running = lines(spec)

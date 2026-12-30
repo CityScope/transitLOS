@@ -4,6 +4,7 @@
 ``stats_chunks/outlines/p_<unit>.json.gz``  the same for the municipalities of a unit
 ``stats_chunks/outlines/b_<unit>.json.gz``   ``{id: bounding box}`` of the districts and sections of a unit
 ``stats_chunks/outlines/boxes.json.gz``      ``{"metro" | "core": {id: bounding box}}`` of the UN metropolitan areas and urban cores
+``stats_chunks/un_area_stats.json``          ``{kind: {area name: {column: value}}}`` of the same areas
 ``stats_chunks/un_areas.geojson``           the contour of every area of ``metro_map.json`` and ``core_map.json``, with its ``name`` and ``kind`` (``metro`` or ``core``)
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ import geopandas as gpd
 import pandas as pd
 import shapely
 
+from .landuse import by_group
 from .spec import CountrySpec
 from .tables import census_frame
 
@@ -85,11 +87,34 @@ def write_boxes(spec: CountrySpec, codes: list, out: Union[str, Path]) -> int:
     return n
 
 
+def area_stats(table: pd.DataFrame, key: str) -> dict:
+    """``{area: {column: value}}`` of the census units of each ``key``, every column combined by its kind."""
+    import polars as pl
+    from pycensus.resample import aggregate
+
+    from ..web.column_cfg import visible_columns
+
+    cols = [c for c in visible_columns(table.columns) if c != key and pd.api.types.is_numeric_dtype(table[c])]
+    if "level_of_service" in table:
+        cols = ["level_of_service", *cols]
+    data = pl.from_pandas(pd.DataFrame(table[[key, *cols]])).with_columns(pl.col(cols).cast(pl.Float64).fill_nan(None))
+    out = aggregate(data, key, cols)
+    if "level_of_service" in cols and "population" in cols:   # people's level of service, not the mean of the units
+        w = pl.when(pl.col("level_of_service").is_not_null()).then(pl.col("population"))
+        out = out.drop("level_of_service").join(data.group_by(key).agg(level_of_service=(pl.col("level_of_service") * w).sum() / w.sum()), on=key, how="left")
+    out = {str(row.pop(key)): {c: float(f"{v:.5g}") for c, v in row.items() if v is not None and v == v} for row in out.iter_rows(named=True)}
+    if "geometry" in table:   # land use goes by area
+        use = by_group(table, key)
+        for area, row in use.drop(columns=["landuse"], errors="ignore").iterrows():
+            out.setdefault(str(area), {}).update({c: float(f"{v:.5g}") for c, v in row.items() if v == v})
+    return out
+
+
 def write_un_contours(spec: CountrySpec, codes: list, out: Union[str, Path]) -> int:
     """Writes ``un_areas.geojson`` from the municipalities (metropolitan areas) and the sections (urban cores) the areas are made of; returns how many areas."""
     from ..map.metro_areas import UN_LEVELS, metro_lines_geojson
 
-    features, level_of = [], {"muni": spec.levels[2], "section": spec.levels[3]}
+    features, stats, level_of = [], {}, {"muni": spec.levels[2], "section": spec.levels[3]}
     for kind, (file, _, unit) in UN_LEVELS.items():
         f = Path(out) / file
         m = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
@@ -97,10 +122,11 @@ def write_un_contours(spec: CountrySpec, codes: list, out: Union[str, Path]) -> 
             continue
         parts = []
         for c in codes:
-            t = census_frame(spec, c, level_of[unit])[["GEOID", "geometry"]]
+            t = census_frame(spec, c, level_of[unit])
             t = t.assign(area=t["GEOID"].astype(str).map(m[unit]))
             parts.append(t[t["area"].notna()])
         t = pd.concat(parts, ignore_index=True)
+        stats[kind] = area_stats(t.assign(area=t["area"].map(m["areas"])), "area")
         g = gpd.GeoDataFrame({"area": list(t["area"])}, geometry=shapely.make_valid(t["geometry"].to_numpy()), crs=4326)
         g = g.dissolve("area").reset_index()
         g["geometry"] = [shapely.union_all([shapely.Polygon(p.exterior) for p in shapely.get_parts(x) if p.geom_type == "Polygon"]) for x in g.geometry]   # no inner rings: slivers between the parts
@@ -108,5 +134,6 @@ def write_un_contours(spec: CountrySpec, codes: list, out: Union[str, Path]) -> 
         for f in metro_lines_geojson(g, "name", AREA_TOLERANCE)["features"]:
             f["properties"]["kind"] = kind
             features.append(f)
+    (Path(out) / "un_area_stats.json").write_text(json.dumps(stats, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (Path(out) / "un_areas.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": features}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return len(features)

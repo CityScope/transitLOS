@@ -117,10 +117,8 @@ def t07b_popup_highzoom(b, url, kind):
         pg.wait_for_timeout(3500)
         n = pg.evaluate("document.querySelectorAll('.maplibregl-popup').length")
         check("7 popup still opens at working zoom", n >= 1, n)
-        pg.wait_for_timeout(1500)
-        pg.evaluate("window.__colInfoScan && window.__colInfoScan()")
         pn = pg.evaluate("document.querySelectorAll('.maplibregl-popup .colInfoBtn').length")
-        check("13 popup table rows carry 'i' buttons", pn >= 1, pn)
+        check("13 no 'i' buttons in popups", pn == 0, pn)
     else:
         print("  SKIP 7 (no clickable cell found at working zoom)")
     pg.close()
@@ -162,28 +160,25 @@ def t13_col_info(b, url, kind):
     pg = open_page(b, url)
     has_meta = pg.evaluate("Object.keys(window.__columnMeta || {}).length")
     check("13 column metadata embedded", has_meta > 5, has_meta)
-    # layer-switcher selectors: open the circle size selector
-    pg.wait_for_timeout(1500)
-    pg.evaluate("window.__colInfoScan && window.__colInfoScan()")
     n_leg = pg.evaluate("document.querySelectorAll('#layer-switcher .colInfoBtn').length")
-    check("13 info buttons next to column names in the legend / selectors", n_leg >= 1, n_leg)
+    check("13 no 'i' buttons in the map controls", n_leg == 0, n_leg)
     pg.click("#statsButton")
     pg.wait_for_timeout(1000)
-    for tab, minimum in (("Distribution", 1), ("Regression", 1), ("Census", 3)):
+    for tab, minimum in (("Correlation", 3),):
         pg.locator("#statsPanel button", has_text=tab).first.click()
         pg.wait_for_timeout(1800)
         pg.evaluate("window.__colInfoScan && window.__colInfoScan()")
         n = pg.evaluate("document.querySelectorAll('#statsPanel .colInfoBtn').length")
         check(f"13 info buttons in the {tab} tab", n >= minimum, n)
-        if tab == "Census" and n:
+        if tab == "Correlation" and n:
             vis = pg.evaluate("""() => { const bs = [...document.querySelectorAll('#statsTab_correlation .colInfoBtn')].filter(x => x.offsetParent);
               return bs.slice(0, 40).map(x => x.parentElement.textContent.trim()); }""")
-            check("13 census panel rows carry an 'i' (visible rows: %s)" % vis[:3], len(vis) >= 1, vis)
+            check("13 correlation rows carry an 'i' (visible rows: %s)" % vis[:3], len(vis) >= 1, vis)
             btn = pg.locator("#statsTab_correlation .colInfoBtn:visible").first
             btn.click()
             pg.wait_for_timeout(400)
             panel = pg.evaluate("(() => { const p = document.getElementById('colInfoPanel'); return p && p.style.display === 'block' ? p.innerText : null; })()")
-            check("13 clicking 'i' opens a panel with source / native level / description", panel and all(k in panel.upper() for k in ("SOURCE", "NATIVE LEVEL", "DESCRIPTION")), panel)
+            check("13 clicking 'i' opens a panel with source / native resolution / description", panel and all(k in panel.upper() for k in ("SOURCE", "NATIVE RESOLUTION", "DESCRIPTION")), panel)
             pg.keyboard.press("Escape")
             pg.wait_for_timeout(200)
             check("13 panel closes with Escape", pg.evaluate("document.getElementById('colInfoPanel').style.display === 'none'"))

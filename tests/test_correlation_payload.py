@@ -20,9 +20,9 @@ def test_no_score_or_prediction_among_the_variables():
     assert [v["name"] for v in out["variables"]] == ["over65_share"]
 
 
-def test_only_the_density_of_jobs_is_a_variable():
+def test_only_the_density_of_workplaces_is_a_variable():
     from transitlos.map.build.stats_payload import _is_density
 
-    assert not _is_density("jobs_density") and not _is_density("renter_share") and not _is_density("street_length_m_per_km2_buffer_1km")
-    for name in ("population_density", "pop_jobs_density", "gba_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_1km", "pop_jobs_total_per_km2_buffer_3km", "dwelling_density"):
+    assert not _is_density("workplaces_density") and not _is_density("renter_share") and not _is_density("street_length_m_per_km2_buffer_1km")
+    for name in ("population_density", "pop_workplaces_density", "gba_population_per_km2_buffer_3km", "worldpop_population_per_km2_buffer_1km", "pop_workplaces_total_per_km2_buffer_3km", "dwelling_density"):
         assert _is_density(name), name
