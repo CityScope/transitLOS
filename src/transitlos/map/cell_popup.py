@@ -112,7 +112,7 @@ CELL_POPUP_JS = expand(r"""//__FM__popup#0
     var fv = (typeof window.__scoreCellValue === 'function' && ctx.cell) ? window.__scoreCellValue(ctx.cell, h3.getResolution(ctx.cell)) : null;
     var delta = fv && isFinite(fv.base) && isFinite(fv.score) ? fv.score - fv.base : null, ok = los != null && isFinite(los);
     return K.hero({color: ok ? ramp(los) : '#999', text: ok ? fmt(los, 'level_of_service') : '&ndash;', label: 'Level of service', at: ok ? los : null,
-      meta: (lp ? '<span title="' + esc(lp.name) + '">&uarr; ' + Math.round(lp.p) + '% &middot; ' + esc(K.short(lp.name)) + '</span>' : '') + (delta != null && Math.abs(delta) >= 0.05 ? '<span style="color:' + (delta > 0 ? '#1a8f4a' : '#c0392b') + '">' + (delta > 0 ? '+' : '') + delta.toFixed(1) + ' points vs the Base scenario</span>' : '')});
+      meta: (lp ? '<span title="' + esc(lp.name) + '">&uarr; ' + Math.round(lp.p) + '% &middot; ' + esc(K.short(lp.name)) + '</span>' : '') + (delta != null && Math.abs(delta) >= 0.05 ? '<span style="color:' + (delta > 0 ? '#0072b2' : '#d55e00') + '">' + (delta > 0 ? '+' : '') + delta.toFixed(1) + ' points vs the Base scenario</span>' : '')});
   }
   function tiles(row, keys, labels, p0) {
     var html = '', used = {};

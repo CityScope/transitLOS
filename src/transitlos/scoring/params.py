@@ -149,6 +149,8 @@ class ScoreParams:
     cap: bool = True
     #: the most a stop is worth before the walk, whatever its mode and speed; None: no such limit
     stop_top: Optional[float] = None
+    #: what a stop is worth is this times mode x speed x headway (``agg="product"`` only): the level of service that 1 x 1 x 1 stands for
+    scale: float = 1.0
     #: optional named parameters of the three curves (``curve_specs.py``): when set the curves are these (`prepared`), the map's Custom score edits them
     curve_specs: Optional[dict] = None
 
@@ -272,7 +274,7 @@ def stop_score(mode: object, h: object, v: object, p: ScoreParams = DEFAULT) -> 
             out = (w[0] * np.maximum(m, 1e-300) ** p.agg_p + w[1] * np.maximum(s, 1e-300) ** p.agg_p + w[2] * np.maximum(f, 1e-300) ** p.agg_p) ** (1.0 / p.agg_p)
         out = (np.minimum(1.0, out) if p.cap else out) if wsum > 0 else np.zeros_like(f)
     elif p.agg == "product":   # mode^wm * speed^ws * headway^wh: every factor multiplies (the data-driven fits use this)
-        out = m ** p.w_mode * s ** p.w_speed * f ** p.w_headway
+        out = p.scale * m ** p.w_mode * s ** p.w_speed * f ** p.w_headway
         out = np.minimum(1.0, out) if p.cap else out
     else:
         wms = p.w_mode + p.w_speed

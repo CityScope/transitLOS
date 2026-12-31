@@ -29,7 +29,7 @@ def places(tmp_path):
 
 def test_curves_fall_and_have_their_unit():
     p = M.params(FIT)
-    h, v, d = np.array([3.0, 8, 15, 30, 60]), np.array([10.0, 20, 30, 45, 90, 150]), np.array([50.0, 300, 600, 1200])
+    h, v, d = np.array([3.0, 8, 15, 30, 60]), np.array([10.0, 20, M.V_ONE, 45, 90, 150]), np.array([50.0, 300, 600, 1200])
     H, V, W = sp.headway_score(h, p), sp.speed_score(v, p), sp.walk_decay(d, 1.0, 0, p)
     assert H[0] == pytest.approx(1, abs=0.02) and (np.diff(H) < 0).all()
     assert V[2] == pytest.approx(1, abs=0.01) and (np.diff(V) > 0).all()
@@ -53,9 +53,10 @@ def test_only_the_speed_scores_more_than_one():
     p, d, v = M.params(fit), np.array([0.0, 50, 300]), np.array([5.0, 12, 60, 150, 900])
     assert max(p.mrc) == 1 and p.stop_top == 1
     assert sp.headway_score(np.array([1.0, 3, 10]), p).max() <= 1.001 and sp.walk_decay(d, 1.0, 0, p).max() <= 1.001
+    assert sp.speed_score(np.array([M.V_ONE]), p)[0] == pytest.approx(1, abs=0.01)
     assert sp.speed_score(v, p)[3] > 1.5 and sp.speed_score(v, p)[4] == sp.speed_score(v, p)[3]
     assert sp.ptlos(np.zeros(5), np.full(5, 2), np.full(5, 3.0), v, p).max() <= 1.001
-    for x, w in ((15.0, 100.0), (30.0, 400.0)):      # the scale moves the unit of the speed and nothing else
+    for x, w in ((15.0, 100.0), (30.0, 400.0)):      # the scale multiplies what a stop is worth, not its parts
         a, b = (sp.ptlos(np.array([w]), np.array([0]), np.array([20.0]), np.array([x]), M.params(f))[0] for f in (fit, FIT))
         assert a == pytest.approx(1.3 * b, rel=0.02)
 
@@ -100,3 +101,18 @@ def test_disks_are_those_of_h3(tmp_path):
         got = (run[last] - run[first]).sum(1)
         want = [sum(x[i] for i in map(names.index, set(h3.grid_disk(n, k)) & set(names))) for n in names]
         assert np.allclose(got, want)
+
+
+def test_a_place_without_service_has_no_use_whatever_its_density():
+    from transitlos.scoring.share_link import DOWN, UP, limited
+
+    level = np.array([0.0, 0.02, 0.11, 0.5])
+    up, down = limited(np.full(4, 3.0), level, 0.22), limited(np.full(4, -3.0), level, 0.22)
+    assert up[0] == 0 and 0 < up[1] < up[2] and up[2] == up[3] == UP and (down == -DOWN).all()
+    assert limited(np.array([0.1]), np.array([0.3]), 0.22)[0] == pytest.approx(0.1)
+
+
+def test_one_stop_of_two_feeds_is_grouped():
+    """Rows of one stop id close by are one stop; the same id far away is another."""
+    ids, lat = ["a", "a", "a", "b"], np.array([36.0, 36.0001, 37.0, 36.0])
+    assert M.same_stops(ids, lat, np.zeros(4)) == [[0, 1]]

@@ -1,5 +1,6 @@
   // --- grade-separation panel + live cost readout -------------------------
   function fmtMusd(v) {
+    if (window.__money) return __money.amount(v * 1e6, 'USD');
     if (v >= 1000) return '$' + (v / 1000).toFixed(2) + 'B';
     return '$' + (Math.round(v * 10) / 10) + 'M';
   }
@@ -17,7 +18,7 @@
     var head = '<b>Route cost: ' + fmtMusd(c.total_musd) + '</b>';
     if (c.partial) {
       head = '<b>Route cost (partial): ' + fmtMusd(c.total_musd) + '</b>' +
-        '<span style="color:#c0392b;"> &mdash; ' + c.n_costed + ' of ' + c.n_segments +
+        '<span style="color:#d55e00;"> &mdash; ' + c.n_costed + ' of ' + c.n_segments +
         ' segments costed</span>';
     }
     var vehicleLine = (c.vehicles_needed != null)

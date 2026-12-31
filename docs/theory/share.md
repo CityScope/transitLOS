@@ -14,9 +14,9 @@ With \(f=0\) the share is **proportional** to the level of service.
 
 Controls \(X\) shift the **log-odds**, which is logistic in form (`Relation.__call__`, `scoring.share_link.share_of`):
 
-\[ o=e^{\,\mathrm{clip}(r,-4,4)},\qquad p'=\frac{p\,o}{1-p+p\,o}\iff \operatorname{logit}p'=\operatorname{logit}p+r \]
+\[ o=e^{\,\min(\max(r,-1),\,u)},\quad u=0.7\,\min\!\Big(1,\frac{\bar S_i}{0.5\,\bar S}\Big),\qquad p'=\frac{p\,o}{1-p+p\,o}\iff \operatorname{logit}p'=\operatorname{logit}p+r \]
 
-\(r\) is the part of \(Xb\) that the level of service does not explain: its mean and its linear trend on the level of service are removed. The area predictions \(\mu\) are then multiplied by \(1+\lambda+\tau\,(\bar S_i-\bar S)\), with \(\lambda,\tau\) chosen so that the mean share and the slope equal those of the line. So controls move single areas and not the line.
+\(r\) is the part of \(Xb\) that the level of service does not explain: its mean and its linear trend on the level of service are removed. The limits (`scoring.share_link.limited`) keep a place with hardly any service at hardly any transit use: density and census can double its odds at most, and nothing once there is no service. They cost no accuracy on areas left out. The area predictions \(\mu\) are then multiplied by \(1+\lambda+\tau\,(\bar S_i-\bar S)\), with \(\lambda,\tau\) chosen so that the mean share and the slope equal those of the line. So controls move single areas and not the line.
 
 The strengths \(b\) minimise a weighted loss \(e^2+5\max(|e|-0.06,0)^2\) plus a ridge term, by Adam (`fit.relation.loss`, `fit.relation.fit`).
 
@@ -24,7 +24,7 @@ The strengths \(b\) minimise a weighted loss \(e^2+5\max(|e|-0.06,0)^2\) plus a 
 
 ## Scale of the level of service
 
-A country's score is scaled so that its mean level of service equals the mean share divided by 0.9 (`fit.national.run`, constant `TOP`). Without controls or base, a level of 100 then stands for a 90 % share. The mapped level is capped at 100. The factor goes into the speed curve, whose reference speed (score 1) moves (`country.share_model.speed_unit`); only speed may score more than 1. The most a stop is worth is 1: the fit is repeated until this limit and the scale agree.
+A country's score is scaled so that its mean level of service equals the mean share divided by 0.9 (`fit.national.run`, constant `TOP`). Without controls or base, a level of 100 then stands for a 90 % share. The mapped level is capped at 100. The factor multiplies the four scores (`ScoreParams.scale`, `country.share_model.factor`), so each keeps its own scale: waiting, walking and mode from 0 to 1, speed 1 at 27.5 km/h and more above it. The most a stop is worth is 1: the fit is repeated until this limit and the scale agree.
 
 ## Inversion
 

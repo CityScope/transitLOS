@@ -79,7 +79,8 @@ def sp_array(p: ScoreParams = DEFAULT) -> np.ndarray:
     Returns:
         float64 vector.
     """
-    head = [*p.mrc, p.v_anchor, p.v_bonus, p.v_n, p.h_sat, p.h_p, p.h_q, p.walk_speed, p.plateau_m, *p.t0_base, p.k, p.p_shape, p.w_mode, p.w_speed, p.w_headway,
+    by = p.scale ** (1 / p.w_mode) if p.agg == "product" and p.scale != 1 else 1.0      # the C core has no scale: it goes with the mode
+    head = [*(by * x for x in p.mrc), p.v_anchor, p.v_bonus, p.v_n, p.h_sat, p.h_p, p.h_q, p.walk_speed, p.plateau_m, *p.t0_base, p.k, p.p_shape, p.w_mode, p.w_speed, p.w_headway,
             {"power_mean": 1.0, "product": 2.0}.get(p.agg, 0.0), p.agg_p]
     top = float("inf") if p.stop_top is None else p.stop_top
     tables, pos = [], 40

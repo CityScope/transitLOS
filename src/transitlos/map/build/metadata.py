@@ -14,7 +14,6 @@ from ..col_describe import describe_column as _describe_column, is_weak as _desc
 from .fields import (
     _FIELD_EXCLUDE,
     _global_twins,
-    display_field_name,
     field_label,
     field_unit_suffix,
     is_relative_field,
@@ -23,16 +22,15 @@ from .sources import (
     BARE_COLUMN_SOURCE_PREFIX,
     _METADATA_SOURCE_INFO,
     _PIPELINE_DERIVED_DESCRIPTIONS,
-    _global_schema_definitions,
     _infer_bare_prefix,
     _load_bare_sources,
     _metadata_source_for,
-    _per_country_schema_definitions,
-    _per_country_schema_originals,
-    _source_prefix_for,
     strip_source_prefix,
 )
-from .origins import Origins
+from .native_resolution import label_rows, level_labels
+from .origins import _ALIASES, Origins
+from .universe import Columns
+from ..col_select import TEMPLATE_TOPICS, column_topic
 from .zoom_levels import (
     _derived_native_levels,
 )
@@ -40,19 +38,43 @@ from .zoom_levels import (
 
 
 
-def _info_only_meta(fields: Iterable[str], metadata_rows: Optional[List[dict]]) -> Dict[str, Dict[str, str]]:
+def plain(text: str) -> str:
+    """The text without names of the shared schema: `(povertyPopulation)` goes, `povertyBelow100` reads "poverty below 100"."""
+    text = re.sub(r" \((?:[a-z][a-z0-9]*(?:[A-Z_]\w*)+)\)", "", text or "")
+    return re.sub(r"\b[a-z]+(?:[A-Z][a-z]*\d*)+\b", lambda m: re.sub(r"(?<=[a-z])(?=[A-Z\d])", " ", m[0]).lower(), text)
+
+
+def _info_only_meta(fields: Iterable[str], metadata_rows: Optional[List[dict]], facts: Optional[Columns] = None) -> Dict[str, Dict[str, str]]:
     """Info-button metadata for every map field that has no metadata row (shares folded into their count's row, derived rates)."""
     have = {r.get("column") for r in metadata_rows or []}
     out: Dict[str, Dict[str, str]] = {}
+    fields = list(fields)
+    facts = facts or Columns(list(fields) + [str(c) for c in have])
     for col in fields:
         if col in have:
             continue
         logical = strip_source_prefix(col)
         source = _metadata_source_for(col)[0] or ("WorldPop" if col.startswith("worldpop_") else "Derived by this study")
         label = field_label(col)
-        desc = _PIPELINE_DERIVED_DESCRIPTIONS.get(logical) or _describe_column(col, label, source, logical)
-        out[col] = {"name": label, "source": source, "level": "", "description": desc, "unit": (field_unit_suffix(col).strip(" ()")), "original": col}
+        desc = _description(facts, col, label, source, logical)
+        out[col] = {"name": label, "source": source, "level": "", "description": desc, "unit": facts.unit(col, field_unit_suffix(col).strip(" ()")), "original": facts.original(col)}
     return out
+
+
+def _description(facts: Columns, col: str, label: str, source: str, logical: str) -> str:
+    """One or two sentences: what is counted and among whom. The study's own text, else the source's definition, else one from the name."""
+    own = _PIPELINE_DERIVED_DESCRIPTIONS.get(logical)
+    if own and not facts.feature(col)[1]:
+        return own
+    universe = facts.universe(col)
+    among = "" if universe in ("", "none") else universe.split(" (")[0].lower()
+    text = facts.definition(col)
+    if _description_is_weak(text, label):
+        text = _describe_column(col, label, source, logical)
+    text = re.sub(r"\s*Source: [^.]*(\([^)]*\))?\.?$", "", text).strip()
+    if text.startswith(("Percentage in the category", "Number of")) and among and not among.startswith("all ") and among not in text.lower():
+        text = f"{text.rstrip('.')}; counted among {among}."
+    return text
 
 
 def _derived_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], country: Optional[str], gdf: gpd.GeoDataFrame, h3_by_resolution: Dict[int,
@@ -75,6 +97,7 @@ def _derived_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]],
             break
     if "pop_workplaces_total" in gdf.columns:
         _alias_locals.setdefault("populationAndWorkplaces", "pop_workplaces_total")
+    facts = Columns(gdf.columns, country, share_source_map)
     for col in gdf.columns:
         if col in rows_by_col or col in _non_fields or col in _FIELD_EXCLUDE or str(col).startswith("_") or str(col).endswith("_resolution") or _metadata_source_for(col)[0]:
             continue
@@ -114,27 +137,24 @@ def _derived_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]],
             source, level = "Derived by this study", ""
         logical = strip_source_prefix(col)
         label = field_label(col)
-        if alias_local is not None and base_row is not None:
-            description = (f"{_describe_column(col, label, source, logical)} Same values as {field_label(alias_local)}, repeated under the shared "
-                           "(global) name used on every map.")
+        if alias_local is not None:
+            description = _description(facts, alias_local, label, source, strip_source_prefix(alias_local))
         elif logical in _PIPELINE_DERIVED_DESCRIPTIONS:
             description = _PIPELINE_DERIVED_DESCRIPTIONS[logical]
         elif num_den:
-            description = (f"Share of {field_label(num_den[0])} in {field_label(num_den[1])} (derived: {field_label(num_den[0])} / {field_label(num_den[1])}); "
-                           "recomputed from the resampled counts at every level and shown as a percentage.")
+            description = f"{facts.words(num_den[0]).split(' (')[0]} as a percentage of {facts.words(num_den[1]).split(' (')[0].lower()}."
         elif col.endswith("_density"):
-            description = f"{field_label(base_col)} per square kilometre of cell area (derived)."
-        else:   # pattern / global-schema / pipeline-family description (transitlos.map.col_describe)
-            description = _describe_column(col, label, source, logical)
+            description = f"{field_label(base_col)} per square kilometre of cell area."
+        else:
+            description = _description(facts, col, label, source, logical)
         resampled_levels: List[str] = []
         if h3_by_resolution:
             resampled_levels += [f"h3_res{res}" for res in sorted(h3_by_resolution) if col in h3_by_resolution[res].columns]
         if census_by_level:
             resampled_levels += [f"census_{lvl}" for lvl in census_by_level if col in census_by_level[lvl].columns]
-        original = (base_row["original_name"] if (alias_local is not None and base_row is not None) else f"{field_label(num_den[0])} / {field_label(num_den[1])}" if num_den else (f"{field_label(base_col)} / cell area" if col.endswith("_density") and base_col else col))
         order.append(col)
         rows_by_col[col] = {
-            "name": label, "column": col, "original_name": original, "source": source, "country": country, "level": level,
+            "name": label, "column": col, "original_name": "", "alias_of": alias_local, "source": source, "country": country, "level": level,
             "native_levels": _derived_native_levels(num_den, base_row, level, rows_by_col),
             "resampled_levels": resampled_levels,
             "total": None, "mean": avg, "share": None, "share_column": None,
@@ -144,8 +164,8 @@ def _derived_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]],
         }
 
 
-def _census_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], country: Optional[str], definitions: Dict[str, str], gdf: gpd.GeoDataFrame,
-        h3_by_resolution: Dict[int, gpd.GeoDataFrame], per_country_definitions: Dict[Tuple[str, str], str], per_country_originals: Dict[Tuple[str, str], str], weight_col:
+def _census_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], country: Optional[str], facts: Columns, gdf: gpd.GeoDataFrame,
+        h3_by_resolution: Dict[int, gpd.GeoDataFrame], weight_col:
         Optional[str], weights: Optional[np.ndarray]) -> Tuple[List[str], Dict[str, Dict[str, object]]]:
     """Rows of the census and WorldPop columns."""
     rows_by_col: Dict[str, Dict[str, object]] = {}
@@ -180,15 +200,7 @@ def _census_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], 
         else:
             avg = float(np.mean(values[finite]))
         logical = strip_source_prefix(col)
-        prefix = _source_prefix_for(col)
-        description = (
-            definitions.get(logical)
-            or per_country_definitions.get((prefix, logical))
-            or _PIPELINE_DERIVED_DESCRIPTIONS.get(logical)
-            or display_field_name(col)
-        )
-        if _description_is_weak(description, field_label(col)):
-            description = _describe_column(col, field_label(col), source, logical)
+        description = _description(facts, col, field_label(col), source, logical)
         # `resampled_levels` (2026-09-22, explicit user request,
         # `census_metadata.json`): which of THIS study's actual map
         # resolutions/census levels `col` survived onto -- not every source
@@ -205,7 +217,7 @@ def _census_column_rows(census_by_level: Optional[Dict[str, gpd.GeoDataFrame]], 
         rows_by_col[col] = {
             "name": field_label(col),
             "column": col,
-            "original_name": per_country_originals.get((prefix, logical)) or col,
+            "original_name": "",
             "source": source,
             "country": country,
             "level": level,
@@ -233,6 +245,37 @@ def _apply_origins(resolver: Origins, rows_by_col: Dict[str, Dict[str, object]])
             row["native_levels"] = [origin[1]]
 
 
+def _apply_facts(facts: Columns, gdf: gpd.GeoDataFrame, order: List[str], rows_by_col: Dict[str, Dict[str, object]]) -> None:
+    """Universe, source field, unit and native level of every row, and which rows repeat another one."""
+    seen: Dict[tuple, str] = {}
+    for col in sorted(order, key=lambda c: (c != "population", bool(rows_by_col[c].get("alias_of")) or c in _ALIASES, len(c))):
+        row = rows_by_col[col]
+        base = col.removesuffix("_interpolated")   # a count of a coarser level spread over blocks
+        if base != col:
+            row["alias_of"] = base
+        of = row.get("alias_of") or col
+        row["universe"] = re.sub(r" \(\w+\)$", "", plain(facts.universe(col) or facts.universe(of))).replace("gba_", "")
+        row["original_name"] = facts.original(of)
+        row["unit"] = facts.unit(of, row["unit"])
+        names = row["original_name"].split(", ")
+        if len(names) > 4:   # one field per year
+            row["original_name"] = f"{names[0]} … {names[-1]}"
+        row["topic"] = column_topic(col, strip_source_prefix(col))
+        row["level"] = facts.level(of, row["level"])
+        row["native_levels"] = [facts.level(of, x) for x in row["native_levels"]]
+        if col in ("population", "population_density", "pop_density"):
+            people = rows_by_col.get("population", row)
+            if people["source"].startswith("WorldPop"):   # no census count per cell: the grid, scaled to the census total
+                row.update(original_name="WorldPop grid", level="100m grid", native_levels=["100m grid"], description="Residents, from the WorldPop grid scaled to the census total.")
+            if col != "population":
+                row.update(source=people["source"], description="Residents per square kilometer.")
+        values = np.nan_to_num(gdf[col].to_numpy(dtype=float), nan=-1.5e308)
+        if np.unique(values).size > 2:   # not a constant or a flag: equal values are the same figure
+            key = (values.tobytes(), row["source"])
+            row["alias_of"] = seen.setdefault(key, col) if seen.get(key, col) != col else row.get("alias_of")
+            seen.setdefault(key, col)
+
+
 def _column_metadata_rows(
     gdf: gpd.GeoDataFrame,
     share_source_map: Optional[Dict[str, Tuple[str, str]]] = None,
@@ -240,6 +283,7 @@ def _column_metadata_rows(
     census_by_level: Optional[Dict[str, "gpd.GeoDataFrame"]] = None,
     country: Optional[str] = None,
     origins: Optional[Dict[str, Tuple[str, str]]] = None,
+    unit_labels: Optional[Dict[str, int]] = None,
 ) -> List[Dict[str, object]]:
     """One metadata row per real census/WorldPop column on `gdf`, for the stats panel's "Metadata" tab.
 
@@ -271,6 +315,9 @@ def _column_metadata_rows(
     `inegi_populationCatholic`) falls back to its humanized display name
     rather than a blank cell.
 
+    `resolution`: high, medium, low or very low (`native_resolution`); `unit_labels` gives the
+    labels of units without polygons in `census_by_level`, such as precincts.
+
     `share_source_map` (2026-09-01, per explicit user request: "do not
     separate share and total columns... men and total, average, share, so
     we do not need a separate share column"): maps a relative share
@@ -291,13 +338,13 @@ def _column_metadata_rows(
     _load_bare_sources()
     weight_col = "population" if "population" in gdf.columns else None
     weights = gdf[weight_col].to_numpy(dtype=float) if weight_col else None
-    definitions = _global_schema_definitions()
-    per_country_definitions = _per_country_schema_definitions()
-    per_country_originals = _per_country_schema_originals()
-    order, rows_by_col = _census_column_rows(census_by_level, country, definitions, gdf, h3_by_resolution, per_country_definitions, per_country_originals, weight_col, weights)
+    facts = Columns(gdf.columns, country, share_source_map)
+    order, rows_by_col = _census_column_rows(census_by_level, country, facts, gdf, h3_by_resolution, weight_col, weights)
 
     _derived_column_rows(census_by_level, country, gdf, h3_by_resolution, order, rows_by_col, share_source_map, weight_col, weights)
     _apply_origins(Origins(gdf.columns, country, origins, rows_by_col, share_source_map), rows_by_col)
+    _apply_facts(facts, gdf, order, rows_by_col)
+    label_rows(rows_by_col.values(), {**level_labels(census_by_level), **(unit_labels or {})})
 
     if share_source_map:
         for share_col, (numerator_col, denominator_col) in share_source_map.items():
@@ -309,6 +356,7 @@ def _column_metadata_rows(
             if frac is not None:
                 numerator_row["share"] = round(frac * 100, 1)
                 numerator_row["share_column"] = denominator_col
+            numerator_row["share_universe"] = share_row["universe"]
             del rows_by_col[share_col]
             order.remove(share_col)
 
@@ -346,126 +394,40 @@ def _column_metadata_rows(
     ]
 
 
+def _level_name(level: str) -> str:
+    """`h3_res8` -> "H3 res 8", `census_locality` -> "Census locality"."""
+    text = re.sub(r"^h3_res(\d+)$", r"H3 res \1", str(level)).replace("_", " ")
+    return "AGEB" if text == "ageb" else text[:1].upper() + text[1:]
+
+
 def _metadata_tab_html(metadata_rows: List[Dict[str, str]]) -> str:
-    """Static HTML table for the "Metadata" tab: one row per real census/WorldPop column.
+    """The "Metadata" tab: one row per source column (repeats of a column left out), grouped by topic.
 
-    Rendered directly in Python (unlike Distribution/Regression/ANOVA, which
-    recompute live from `window.__statsData` in JS) because this data --
-    source, resolution level, total, weighted average, unit, weight column,
-    description -- is fixed at build time for a real per-city map and never
-    varies with the metro/core area toggle or a scenario edit the way a
-    live per-cell statistic would; see `_column_metadata_rows` for how each
-    field is derived.
+    The page's stamp script (`transitlos.map.buildstamp`) lays the table out.
     """
-    # Fixed PIXEL widths, not percentages: a percentage colgroup under
-    # `table-layout:fixed` always squeezes to fit whatever container width
-    # is available, so the table can never actually overflow -- exactly the
-    # bug behind "need a horizontal scrollbar so the table can take much
-    # more space" (there was nothing for `overflow-x:auto` on the wrapper
-    # div to ever trigger). Pixel widths give the table a real total width
-    # that exceeds the panel on any reasonably-populated map, so the
-    # scrollbar appears and every column gets genuine breathing room.
-    colgroup = (
-        "<colgroup>"
-        "<col style='width:150px;'>"  # Column
-        "<col style='width:130px;'>"  # Original name
-        "<col style='width:110px;'>"  # Source
-        "<col style='width:70px;'>"  # Country
-        "<col style='width:90px;'>"  # Total
-        "<col style='width:90px;'>"  # Mean
-        "<col style='width:70px;'>"  # Share
-        "<col style='width:110px;'>"  # Share column
-        "<col style='width:60px;'>"  # Unit
-        "<col style='width:110px;'>"  # Weight column
-        "<col style='width:100px;'>"  # Native levels
-        "<col style='width:120px;'>"  # Resampled levels
-        "<col style='width:420px;'>"  # Description (largest -- the main content column)
-        "</colgroup>"
-    )
-    # Border/padding shared by every header and body cell except the last
-    # column (Description), which gets no right-border since it's the table
-    # edge; "black lines" per user request -> a clearly visible dark
-    # separator, not the previous near-invisible `#eee` row divider.
-    _COL_BORDER = "border-right:1px solid #333;"
-    _CELL_PAD = "padding:4px 8px;"
-    # Cells whose content can run long get ellipsis-truncate-with-title so a
-    # long value can't blow out the fixed table layout; Description (last
-    # column, `min-width:260px`, most free space) wraps instead since
-    # truncating the one column whose whole point is to be read isn't useful.
-    _TRUNCATE = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-
-    def _th(label: str, align: str, last: bool = False) -> str:
-        border = "" if last else _COL_BORDER
-        return f"<th style='text-align:{align};{_CELL_PAD}{border}'>{label}</th>"
-
-    header = (
-        "<tr>"
-        + _th("Column", "left")
-        + _th("Original name", "left")
-        + _th("Source", "left")
-        + _th("Country", "left")
-        + _th("Total", "right")
-        + _th("Mean", "right")
-        + _th("Share", "right")
-        + _th("Share column", "left")
-        + _th("Unit", "left")
-        + _th("Weight column", "left")
-        + _th("Native levels", "left")
-        + _th("Resampled levels", "left")
-        + _th("Description", "left", last=True)
-        + "</tr>"
-    )
-
-    def _fmt_num(v: Optional[float], suffix: str = "") -> str:
-        return "" if v is None else f"{v:,.2f}{suffix}"
-
-    def _td(text: str, extra: str = "", truncate: bool = True, title: str = None) -> str:
-        style = _CELL_PAD + _COL_BORDER + extra
-        if truncate:
-            style += _TRUNCATE
-        title_attr = f" title='{escape(title if title is not None else text)}'" if truncate else ""
-        return f"<td style='{style}'{title_attr}>{text}</td>"
-
-    def _row(r: Dict) -> str:
-        def _level_name(x: str) -> str:   # h3_res8 -> "H3 res 8", census_locality -> "Census locality"
-            x = re.sub(r"^h3_res(\d+)$", r"H3 res \1", str(x))
-            return x[:1].upper() + x[1:].replace("_", " ") if not x.startswith("H3") else x
-        native_levels = ", ".join(_level_name(x) for x in (r.get("native_levels") or []))
-        resampled_levels = ", ".join(_level_name(x) for x in (r.get("resampled_levels") or []))
-        _orig = str(r.get("original_name") or "")
-        _orig = ", ".join(field_label(t) if re.match(r"^(age_structures|worldpop|acs|dhc|lodes|ba|statcan|ine|cbs|destatis|sii|pop_workplaces)_", t) else t
-                          for t in (x.strip() for x in _orig.split(","))) if _orig else ""
-        _orig = "" if _orig == r.get("column") else _orig   # only a real source field name; the database name is not repeated here
-        _share_col = r.get("share_column")
-        _weight = str(r["weight_column"])
-        description = str(r["description"])
-        cells = [
-            _td(escape(str(r["name"])), extra="font-weight:600;"),
-            _td(escape(_orig)).replace("<td", "<td translate='no'", 1),
-            _td(escape(str(r["source"]))),
-            _td(escape(str(r.get("country") or ""))),
-            _td(escape(_fmt_num(r.get("total"))), extra="text-align:right;"),
-            _td(escape(_fmt_num(r.get("mean"))), extra="text-align:right;"),
-            _td(escape(_fmt_num(r.get("share"), "%")), extra="text-align:right;"),
-            _td(escape(field_label(_share_col) if _share_col else "")),
-            _td(escape(str(r["unit"]))),
-            _td(escape(field_label(_weight) if _weight in ("population",) or "_" in _weight else _weight)),
-            _td(escape(native_levels)),
-            _td(escape(resampled_levels)),
-            # Description: last column, no right-border, wraps instead of
-            # truncating -- it's the one column meant to be read in full.
-            f"<td style='{_CELL_PAD}color:#555;white-space:normal;word-break:break-word;min-width:260px;'>{escape(description)}</td>",
-        ]
-        return "<tr style='border-top:1px solid #333;'>" + "".join(cells) + "</tr>"
-
-    body = "".join(_row(r) for r in metadata_rows)
+    for r in metadata_rows:
+        r["description"] = plain(r.get("description"))
+    heads = ("Column", "Original name", "Universe", "Native level", "Resolution", "Description", "Source")
+    topics: Dict[str, List[Dict]] = {}
+    for r in metadata_rows:
+        if not r.get("alias_of") and not str(r.get("column", "")).endswith("_universe"):
+            topics.setdefault(str(r.get("topic") or "Other"), []).append(r)
+    order = [t for t, _ in TEMPLATE_TOPICS]
+    body = []
+    for topic in sorted(topics, key=lambda t: order.index(t) if t in order else len(order)):
+        body.append(f"<tr class='metaTopic'><th colspan='{len(heads)}'>{escape(topic)}</th></tr>")
+        for r in topics[topic]:
+            cells = (r["name"], r.get("original_name"), r.get("universe"), ", ".join(_level_name(x) for x in r.get("native_levels") or []),
+                     str(r.get("resolution") or "–").capitalize(), r.get("description"), r.get("source"))
+            body.append("<tr>" + "".join(f"<td{' translate=' + chr(39) + 'no' + chr(39) if i == 1 else ''}>{escape(str(v or ''))}</td>"
+                                         for i, v in enumerate(cells)) + "</tr>")
+    header = "<tr>" + "".join(f"<th>{h}</th>" for h in heads) + "</tr>"
     return f"""
   <div id="statsTab_metadata" class="statsTabPanel" style="display:none;">
-    <div style="overflow-x:auto;overflow-y:visible;max-width:100%;">
-      <table style="width:max-content;min-width:100%;table-layout:fixed;border-collapse:collapse;border:1px solid #333;font-size:11px;">
-        {colgroup}
+    <div style="overflow-x:auto;max-width:100%;">
+      <table style="border-collapse:collapse;font-size:12px;">
         <thead>{header}</thead>
-        <tbody id="metadataTabBody">{body}</tbody>
+        <tbody id="metadataTabBody">{"".join(body)}</tbody>
       </table>
     </div>
   </div>

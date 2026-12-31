@@ -18,7 +18,7 @@
     const t = text(n); if (!t) return;
     if (!tip) { tip = document.createElement('div'); tip.id = 'clipText'; tip.setAttribute('role', 'tooltip'); tip.style.cssText = 'position:fixed;z-index:200000;max-width:min(340px,calc(100vw - 16px));background:#1f2933;color:#fff;font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:5px 9px;border-radius:7px;box-shadow:0 2px 10px rgba(0,0,0,.3);pointer-events:none;overflow-wrap:anywhere'; document.body.appendChild(tip); }
     on = n; if (n.title && n.title.trim() === t) n.removeAttribute('title');   // not twice
-    tip.textContent = t; tip.style.display = 'block'; const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px'; tip.style.top = (y + 18 + h > innerHeight - 4 ? Math.max(4, y - h - 14) : y + 18) + 'px';
+    tip.textContent = t; tip.style.display = 'block'; const z = tip.currentCSSZoom || 1, w = tip.offsetWidth * z, h = tip.offsetHeight * z; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) / z + 'px'; tip.style.top = (y + 18 + h > innerHeight - 4 ? Math.max(4, y - h - 14) : y + 18) / z + 'px';
   }
   document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch' || !e.target.closest || e.target.tagName === 'CANVAS') { if (on && e.pointerType !== 'touch') hide(); return; } const n = cut(e.target); if (n === on) return; hide(); if (n) show(n, e.clientX, e.clientY); }, true);
   document.addEventListener('pointerout', (e) => { if (on && e.pointerType !== 'touch' && !on.contains(e.relatedTarget)) hide(); }, true);

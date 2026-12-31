@@ -27,11 +27,12 @@ html:not(.ptlos-mobile) #topBarAddressForm{right:74px !important;bottom:22px !im
 .pnl .pnl-t .pnl-set{margin-left:auto}
 .pnl .pnl-set{width:28px;height:24px;border:0;border-radius:6px;background:transparent;color:inherit;opacity:.72;display:grid;place-items:center;cursor:pointer;padding:0}
 .pnl .pnl-set[aria-expanded=true]{background:rgba(43,108,176,.16);color:#2b6cb0;opacity:1}
+.pnl .pnl-pal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pnl .pnl-pal button{height:16px;border:0;border-radius:4px;padding:0;cursor:pointer}.pnl .pnl-pal button[aria-pressed=true]{outline:2px solid #2a6fdb;outline-offset:1px}
 .pnl .pnl-x{display:none;padding-top:6px}.pnl .pnl-x.on{display:block}
 .pnl .pnl-x label{display:block !important;margin:4px 0 !important;font-size:12px !important}
 .pnl input[type=range]{width:100% !important;height:20px !important;margin:2px 0 !important;accent-color:#2b6cb0}
 .pnl .pnl-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:3px;border-radius:9px;background:rgba(110,125,145,.16)}
-.pnl .pnl-seg button{border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer;padding:5px 1px 4px;font-family:inherit;font-weight:500;font-size:9.5px;letter-spacing:-.1px;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.pnl .pnl-seg button{border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer;padding:5px 1px 4px;font-family:inherit;font-weight:500;font-size:11.5px;letter-spacing:-.1px;line-height:1.15;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .pnl .pnl-seg button[aria-pressed=true]{background:#fff;color:#1f5fa8;box-shadow:0 1px 3px rgba(20,30,45,.25)}
 .pnl .pnl-seg button>:not(svg):not(.pnl-n){display:none !important}
 .pnl .__csel-wrap.__csel-has-none{display:grid !important;grid-template-columns:18px minmax(0,1fr);align-items:center;column-gap:8px}.pnl .__csel-wrap.__csel-has-none select{grid-column:1;grid-row:1}.pnl .__csel-wrap.__csel-has-none .__csel-on{grid-column:1;grid-row:1}.pnl .__csel-wrap.__csel-has-none .__csel-btn{grid-column:2;grid-row:1;width:100% !important;margin:0 !important}.pnl .__csel-wrap.__csel-has-none .__csel-on{width:18px !important;height:18px !important;margin:0 !important;accent-color:#2b6cb0}
@@ -42,17 +43,16 @@ html:not(.ptlos-mobile) #topBarAddressForm{right:74px !important;bottom:22px !im
 .pnl .pnl-chips label input{position:absolute;opacity:0;width:1px !important;height:1px !important;pointer-events:none}
 .pnl .pnl-chips label:has(input:focus-visible),.pnl button:focus-visible,.pnl summary:focus-visible{outline:2px solid #2b6cb0;outline-offset:2px}
 .pnl .__csel-wrap{width:100% !important;display:block !important}.pnl .__csel-btn{min-height:28px !important;border-radius:7px !important;font-size:12.5px !important;padding:5px 24px 5px 9px !important;box-sizing:border-box}
-.pnl .pnl-l{margin-top:7px;font-size:11px}
+.pnl .pnl-l{margin-top:7px;font-size:12px}
 .pnl .pnl-l>div{width:auto !important}
-.pnl .pnl-l .pnl-s{font-weight:400 !important;font-size:11px !important;opacity:.8}
+.pnl .pnl-l .pnl-s{font-weight:400 !important;font-size:12px !important;opacity:.8}
 .pnl #circleLegend,.pnl #opacityLegend{margin:0 !important}
 .pnl #circleLegend>div:first-child,.pnl #opacityLegend>div:first-child{display:none !important}
-.pnl .pnl-card{margin:0 8px 9px;border:1.5px solid rgba(43,108,176,.5);border-radius:10px;overflow:hidden;background:rgba(43,108,176,.045)}.pnl .pnl-card>.pnl-b{padding:8px 9px 10px}.pnl .pnl-card .pnl-b+.pnl-b{border-top-color:rgba(110,125,145,.16)}
+.pnl .pnl-card{margin:0 8px 9px;border:1.5px solid rgba(43,108,176,.5);border-radius:10px;background:rgba(43,108,176,.045)}.pnl .pnl-card>.pnl-b{padding:8px 9px 10px}.pnl .pnl-card .pnl-b+.pnl-b{border-top-color:rgba(110,125,145,.16)}
 .pnl .pnl-ch{display:flex !important;width:100%;box-sizing:border-box;align-items:center;justify-content:space-between;padding:7px 9px 0;font-weight:650;font-size:12.5px;cursor:pointer}
 .pnl .pnl-ch input{appearance:none;-webkit-appearance:none;width:32px;height:18px;margin:0;border-radius:9px;background:rgba(110,125,145,.5);position:relative;cursor:pointer;transition:background .15s}.pnl .pnl-ch input::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}.pnl .pnl-ch input:checked{background:#2b6cb0}.pnl .pnl-ch input:checked::after{left:16px}.pnl .pnl-ch input:focus-visible{outline:2px solid #2b6cb0;outline-offset:2px}
 .pnl .pnl-card+.pnl-b{border-top:0;padding-top:2px}
-.pnl .pnl-b:has(.colTypeRow){position:relative}.pnl .colTypeRow>:first-child:not(:last-child){position:absolute;top:7px;right:9px;flex:none;width:86px !important}.pnl .pnl-b:has(>.pnl-t .pnl-set) .colTypeRow>:first-child:not(:last-child){right:41px}.pnl .colTypeRow>:first-child:not(:last-child) .__csel-btn{min-height:22px !important;padding:2px 20px 2px 7px !important;font-size:11.5px !important}
-.ptlos-mobile .pnl .colTypeRow>:first-child:not(:last-child){width:112px !important}.ptlos-mobile .pnl .pnl-b:has(>.pnl-t .pnl-set) .colTypeRow>:first-child:not(:last-child){right:58px}.ptlos-mobile .pnl .colTypeRow>:first-child:not(:last-child) .__csel-btn{min-height:32px !important;padding:6px 22px 6px 8px !important;font-size:14px !important}.ptlos-mobile .pnl .pnl-b:has(.colTypeRow)>.pnl-t{min-height:36px}
+.pnl .pnl-st{padding:0;cursor:default}.pnl .pnl-st .pnl-set{margin:0 8px 0 auto}
 .ptlos-mobile .pnl .pnl-ch{min-height:36px;font-size:15px}.ptlos-mobile .pnl .pnl-ch input{width:44px;height:26px;border-radius:13px}.ptlos-mobile .pnl .pnl-ch input::after{width:22px;height:22px}.ptlos-mobile .pnl .pnl-ch input:checked::after{left:20px}
 .pnl details summary{list-style:none;cursor:pointer;display:flex;align-items:center;font-weight:600;font-size:12px;min-height:22px}.pnl details summary::-webkit-details-marker{display:none}
 .pnl details summary svg{margin-left:auto;transition:transform .15s}.pnl details[open] summary svg{transform:rotate(180deg)}
@@ -78,6 +78,17 @@ html.pnl-dark #layer-switcher.pnl{color:#e6ebf1}html.pnl-dark .pnl .pnl-seg butt
     }
     return b;
   }
+  /* the settings of Color: one bar per colour map, the default first */
+  function palettes(b, los) {
+    const C = window.ColorCols; if (!C || !window.FancyMaps || !C.choose) { b.querySelector('.pnl-set').hidden = true; return; }
+    const css = (c) => 'linear-gradient(90deg,' + c.join(',') + ')', bar = [...los.querySelectorAll('div')].find((d) => /gradient/.test(d.getAttribute('style') || '')), bar0 = bar && bar.style.background;
+    const draw = () => {
+      b.more.textContent = ''; const row = el('div', 'pnl-pal'), now = C.palette();
+      C.palettes().forEach(([name, c]) => { const q = el('button'); q.type = 'button'; q.title = name || 'Default'; q.setAttribute('aria-label', q.title); q.setAttribute('aria-pressed', String(name === now)); q.style.backgroundImage = css(c); q.onclick = () => C.choose(name); row.appendChild(q); });
+      b.more.appendChild(row); if (bar) { const c = C.ramp('los', 9); bar.style.background = c ? css(c) : bar0; }
+    };
+    draw(); window.addEventListener('colorbychange', () => setTimeout(draw, 0));
+  }
   const put = (to, ...els) => els.forEach((e) => { if (e) to.appendChild(e); });
   function build() {
     const box = $('layer-switcher'), body = $('layer-switcher-body'), geo = $('baseGroupSelect'), col = $('colorBySelect'), size = $('circleFieldSelect'), op = $('opacitySelect'), leg = $('mapLegend');
@@ -99,20 +110,27 @@ html.pnl-dark #layer-switcher.pnl{color:#e6ebf1}html.pnl-dark .pnl .pnl-seg butt
     const parts = [...leg.children], ramps = parts.map((e, k) => (/gradient/.test(e.getAttribute('style') || '') ? k - 1 : -1)).filter((k) => k >= 0), los = ramps.length ? ramps[0] : -1, st = ramps.length > 1 ? ramps[1] : -1;   // title, ramp, ends
     const group = (i) => { const g = el('div'); if (i >= 0) put(g, ...parts.slice(i, i + 3)); return g; };
     const gLos = group(los), gStop = group(st); if (gLos.firstChild) gLos.firstChild.style.display = 'none'; if (gStop.firstChild) gStop.firstChild.className = 'pnl-s';
-    const bGeo = el('div', 'pnl-b'), bCol = block('Color'), bSize = block('Size', true), bOp = block('Opacity', true), bTr = el('div', 'pnl-b'), bPot = el('div', 'pnl-b'), bMap = el('div', 'pnl-b'), body2 = el('div');
+    const bGeo = el('div', 'pnl-b'), bCol = block('Color', true), bSize = block('Size', true), bOp = block('Opacity', true), bTr = el('div', 'pnl-b'), bPot = el('div', 'pnl-b'), bMap = el('div', 'pnl-b'), body2 = el('div');
     bGeo.style.borderTop = '0'; bGeo.style.paddingTop = '2px'; put(bGeo, seg);
-    if (col) put(bCol.main, wrapOf(col)); else { const w = el('div', '', ''); w.textContent = 'Level of service'; put(bCol.main, w); } put(bCol.legend, gLos, $('colorByLegend'));
+    if (col) put(bCol.main, wrapOf(col)); else { const w = el('div', '', ''); w.textContent = 'Level of service'; put(bCol.main, w); } put(bCol.legend, gLos, $('colorByLegend')); palettes(bCol, gLos);
     if (size) put(bSize.main, wrapOf(size)); put(bSize.legend, $('circleLegend')); put(bSize.more, labelOf($('circleScaleSlider')) || $('circleScaleRow'));
     put(bOp.main, wrapOf(op)); put(bOp.legend, $('opacityLegend')); put(bOp.more, labelOf($('opacityContrastSlider')), labelOf($('shapeOpacitySlider')));
     const chips = el('div', 'pnl-chips'), chips2 = el('div', 'pnl-chips'), ov = $('overlay-controls');
     [...ov.querySelectorAll('label')].forEach((l) => { const i = l.querySelector('input'); if (!i) return; (/StopNames|RouteBadges/.test(i.id) ? chips2 : chips).appendChild(l); });
     const TAGS = { RouteBadges: 'Route tags', StopNames: 'Stop names' }; [...chips2.children].forEach((l) => { const i = l.querySelector('input'), w = TAGS[(/RouteBadges|StopNames/.exec(i.id) || [])[0]], c = [...l.childNodes].filter((q) => q.nodeType === 3 && q.textContent.trim()).pop(); if (w && c) c.textContent = w; });
-    chips2.style.marginTop = '5px'; put(bTr, gStop);   // the ramp of the stops; the switches of stops, lines and modes are among the extras
+    chips2.style.marginTop = '5px'; 
+    // the stops: a switch, their ramp and, behind the settings button, the lines, modes and names
+    const stopsBox = chips.querySelector('#ovStopsCheckbox'), sh = el('div', 'pnl-ch pnl-st'), stn = el('span'), dots = el('button', 'pnl-set', ICON.sliders), sw = el('input'), trX = el('div', 'pnl-x'); stn.textContent = gStop.firstChild ? 'Stop score' : 'Stops'; if (gStop.firstChild) gStop.firstChild.style.display = 'none';
+    dots.type = 'button'; dots.title = 'Transit'; dots.setAttribute('aria-label', 'Transit'); dots.setAttribute('aria-expanded', 'false'); dots.onclick = () => dots.setAttribute('aria-expanded', String(trX.classList.toggle('on')));
+    sw.type = 'checkbox'; sw.id = 'stopsSwitch'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', 'Stops'); sw.addEventListener('change', (e) => { e.stopPropagation(); if (stopsBox.checked !== sw.checked) stopsBox.click(); stopsShown(); });
+    const stopsShown = () => { if (stopsBox) sw.checked = stopsBox.checked; gStop.style.display = !stopsBox || stopsBox.checked ? '' : 'none'; };
+    put(sh, stn, chips.children.length ? dots : null, stopsBox ? sw : null); if (stopsBox) stopsBox.closest('label').style.setProperty('display', 'none', 'important'); put(trX, chips, chips2.children.length ? chips2 : null); put(bTr, sh, gStop, trX); stopsShown();
     const pin = $('developmentCheckbox') || body.querySelector('input[value="development"]'), pot = labelOf(pin), chips3 = el('div', 'pnl-chips'); if (pot && pot.style.display !== 'none') { [...pot.childNodes].forEach((q) => { if (q !== pin) q.remove(); }); pot.append('Potential'); put(chips3, pot); put(bPot, chips3, $('devLegend')); } else bPot.hidden = true;
     // the area is chosen in the statistics panel; its twin stays among the hidden controls
-    const det = el('details'), sum = el('summary'), ss = el('span'); ss.textContent = 'Background and extras'; put(sum, ss); sum.insertAdjacentHTML('beforeend', ICON.more); det.appendChild(sum); bMap.appendChild(det); const tt = el('div', 'pnl-s'); tt.textContent = 'Transit'; put(det, tt, chips); if (chips2.children.length) put(det, chips2);
-    const bg = wrapOf($('basemapSelect')); if (bg) bg.style.marginTop = '14px'; put(det, bg, labelOf($('basemapOpacitySlider')), labelOf($('symbolSizeSlider')), labelOf($('extCensusLegendCheck')));
+    const det = el('details'), sum = el('summary'), ss = el('span'); ss.textContent = 'Background and extras'; put(sum, ss); sum.insertAdjacentHTML('beforeend', ICON.more); det.appendChild(sum); bMap.appendChild(det); 
+    const bg = wrapOf($('basemapSelect')); if (bg) bg.style.marginTop = '14px'; put(det, bg, labelOf($('basemapOpacitySlider')), labelOf($('symbolSizeSlider')), labelOf($('uiSizeSlider')), labelOf($('extCensusLegendCheck')));
     [...body.querySelectorAll('label')].forEach((l) => { const i = l.querySelector('input'); if (i && l.style.display !== 'none' && !/radio/.test(i.type) && l.offsetHeight) det.appendChild(l); });   // streets and whatever a map adds
+    if (window.__money && __money.currencies) { const lb = el('label'), t = el('span'), s = el('select'); t.textContent = 'Currency'; s.id = 'currencySelect'; s.style.width = '100%'; __money.currencies.forEach((c) => s.add(new Option(c, c))); s.value = __money.currency; s.addEventListener('change', () => __money.setCurrency(s.value)); put(lb, t, s); det.appendChild(lb); }
     const dl = () => { const d = $('layersDownload'); if (d && d.parentNode !== det) det.appendChild(d); const c = labelOf($('extCensusLegendCheck')); if (c && !det.contains(c)) det.insertBefore(c, d && d.parentNode === det ? d : null); };   // both arrive later
     dl(); setInterval(dl, 700);
     const CHIP = { ovStopsCheckbox: 'Stops', ovShowRoutesCheckbox: 'Routes', ovRoute_bus_Checkbox: 'Bus', ovRoute_tram_Checkbox: 'Tram', ovRoute_rail_Checkbox: 'Rail' };
@@ -121,7 +139,7 @@ html.pnl-dark #layer-switcher.pnl{color:#e6ebf1}html.pnl-dark .pnl .pnl-seg butt
     if (![...geo.options].some((o) => keyOf(o) === 'none')) onOff.style.display = 'none'; put(card, ch, bGeo, bCol, bSize, bOp); put(body2, card, bPot, bTr, bMap); put(body, body2, rest); body.style.display = '';
     draw(); sync(); geo.addEventListener('change', sync); new MutationObserver(() => { draw(); sync(); }).observe(geo, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'hidden'] });
     const losOn = () => { const T = window.__transit && window.__transit.routes, rt = $('ovShowRoutesCheckbox'); if (T && T.none && rt && rt.closest('label')) rt.closest('label').style.display = 'none';   /* no line of the place has a shape to draw */
-      const o = col && col.options[col.selectedIndex]; gLos.style.display = !o || /^(|level_of_service)$/.test(o.value) ? '' : 'none'; bTr.hidden = !gStop.firstChild || !!($('ovStopsCheckbox') && !$('ovStopsCheckbox').checked); }; losOn(); setInterval(losOn, 600);
+      const o = col && col.options[col.selectedIndex]; gLos.style.display = !o || /^(|level_of_service)$/.test(o.value) ? '' : 'none'; bTr.hidden = !gStop.firstChild && !chips.children.length; stopsShown(); }; losOn(); setInterval(losOn, 600);
     x.onclick = (e) => { e.preventDefault(); e.stopImmediatePropagation(); if (document.documentElement.classList.contains('ptlos-mobile')) document.documentElement.classList.remove('ptlos-layers'); else { box.style.display = 'none'; open.style.display = ''; } };
     const open = el('button', '', I('<path d="M3 6l7-3 7 3-7 3zM3 10l7 3 7-3M3 14l7 3 7-3"/>', 20)); open.type = 'button'; open.id = 'pnlOpen'; open.title = 'Layers'; open.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:1000;width:42px;height:42px;border:0;border-radius:9px;background:#fff;color:#1f2933;box-shadow:0 1px 6px rgba(20,30,45,.35);display:none;place-items:center;cursor:pointer'; open.onclick = () => { box.style.display = ''; open.style.display = 'none'; }; document.body.appendChild(open);
     const dark = () => { const c = getComputedStyle(box).backgroundColor.match(/\d+/g) || [255]; document.documentElement.classList.toggle('pnl-dark', +c[0] < 110); }; dark(); setInterval(dark, 900);

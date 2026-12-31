@@ -70,24 +70,24 @@ def _legend_html(score_domain: Tuple[float, float], show_development: bool) -> s
     if 'official' in _ACTIVE_AREAS:   # four-area maps: the Area also selects the displayed score, the stats-panel area and the mask
         area_row = """  <div id="legendAreaRow" style="display:flex;align-items:center;gap:5px;margin-bottom:4px;">
     <span style="font-weight:600;">Level</span>
-    <select id="legendAreaSelect" title="Level: also sets the level of the stats panel and the score at the top" style="flex:1;min-width:0;font:11px sans-serif;padding:1px 2px;">
+    <select id="legendAreaSelect" title="Level: also sets the level of the stats panel and the score at the top" style="flex:1;min-width:0;font:12px sans-serif;padding:1px 2px;">
       <option value="metro" selected>UN</option><option value="official">Official</option>
     </select>
   </div>
 """
     return f"""
 <div id="mapLegend" style="background:white;padding:5px 9px;border-radius:6px;
-  box-shadow:0 1px 4px rgba(0,0,0,0.3);font:11px sans-serif;width:min(172px,80vw);margin-top:4px;
+  box-shadow:0 1px 4px rgba(0,0,0,0.3);font:12px sans-serif;width:min(172px,80vw);margin-top:4px;
   box-sizing:border-box;">
 {area_row}
   <div style="font-weight:600;">Level of service</div>
   <div style="height:7px;border-radius:2px;background:{gradient};margin:3px 0 2px;"></div>
-  <div style="display:flex;font-size:8.5px;">
+  <div style="display:flex;font-size:11.5px;">
     {score_ticks}
   </div>
   <div style="font-weight:600;margin-top:5px;">Stop score</div>
   <div style="height:7px;border-radius:2px;background:{stop_gradient};margin:3px 0 2px;"></div>
-  <div style="display:flex;font-size:8.5px;">
+  <div style="display:flex;font-size:11.5px;">
     {stop_score_ticks}
   </div>
   <div id="circleLegend" style="display:none;margin-top:5px;">
@@ -95,15 +95,15 @@ def _legend_html(score_domain: Tuple[float, float], show_development: bool) -> s
     <div style="display:flex;align-items:flex-end;gap:7px;margin-top:3px;padding-left:2px;">
       <div style="display:flex;flex-direction:column;align-items:center;min-width:30px;">
         <div id="circleLegendC1" style="width:6px;height:6px;border-radius:50%;background:#888;"></div>
-        <span id="circleLegendMin" style="font-size:8.5px;margin-top:4px;"></span>
+        <span id="circleLegendMin" style="font-size:11.5px;margin-top:4px;"></span>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;min-width:30px;">
         <div id="circleLegendC2" style="width:18px;height:18px;border-radius:50%;background:#888;"></div>
-        <span id="circleLegendMid" style="font-size:8.5px;margin-top:4px;"></span>
+        <span id="circleLegendMid" style="font-size:11.5px;margin-top:4px;"></span>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;min-width:30px;">
         <div id="circleLegendC3" style="width:30px;height:30px;border-radius:50%;background:#888;"></div>
-        <span id="circleLegendMax" style="font-size:8.5px;margin-top:4px;"></span>
+        <span id="circleLegendMax" style="font-size:11.5px;margin-top:4px;"></span>
       </div>
     </div>
   </div>

@@ -10,19 +10,19 @@
  select,input[type=number],textarea,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:3px 5px} select{width:100%;margin:2px 0}
  button{cursor:pointer;padding:4px 9px} button:hover{border-color:var(--acc)} input[type=range]{width:100%;margin:0 0 4px}
  .ed{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 8px;margin:8px 0} .edt{font-weight:600;margin-bottom:3px}
- .sr{display:block;color:var(--mut);margin:3px 0 0;font-size:12px} .hint{color:var(--mut);font-size:11px;margin-top:4px}
+ .sr{display:block;color:var(--mut);margin:3px 0 0;font-size:12px} .hint{color:var(--mut);font-size:12px;margin-top:4px}
  .srow{display:flex;align-items:center;justify-content:space-between;gap:6px} .sname{flex:1} .snum{width:64px;font:inherit;font-size:12px;padding:1px 3px}
  .extab{border-collapse:collapse;width:100%;font-size:11.5px;margin-top:2px} .extab td,.extab th{padding:2px 4px;text-align:right;border-bottom:1px solid var(--line)} .extab td:first-child,.extab th:first-child{text-align:left}
- .plot{display:block;margin-top:4px} .pbg{fill:var(--bg);stroke:var(--line)} .grid{stroke:var(--line);stroke-dasharray:2 3} .tick{fill:var(--mut);font-size:9px}
+ .plot{display:block;margin-top:4px} .pbg{fill:var(--bg);stroke:var(--line)} .grid{stroke:var(--line);stroke-dasharray:2 3} .tick{fill:var(--mut);font-size:11.5px}
  .curve{stroke:var(--acc);stroke-width:2} .refcurve{stroke:var(--mut);stroke-width:1;stroke-dasharray:3 3;opacity:.7} .pt{fill:var(--acc);stroke:var(--bg);stroke-width:1.5;cursor:grab}
  #bar{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none}
  #bar>*{pointer-events:auto;background:color-mix(in srgb,var(--bg) 88%,transparent);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
- #bar select{width:auto;margin:0} #legend{position:absolute;left:8px;bottom:8px;background:color-mix(in srgb,var(--bg) 90%,transparent);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:11px;max-width:260px}
+ #bar select{width:auto;margin:0} #legend{position:absolute;left:8px;bottom:8px;background:color-mix(in srgb,var(--bg) 90%,transparent);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font-size:12px;max-width:260px}
  #ramp{height:10px;width:180px;border-radius:2px;margin:3px 0} #sizes{display:flex;align-items:flex-end;gap:10px;margin-top:6px}
  #sizes div{text-align:center} #sizes i{display:block;border:1.5px solid #222;border-radius:50%;background:#fff;margin:0 auto 2px}
  #pop{position:absolute;display:none;max-width:330px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;box-shadow:0 4px 14px #0004;font-size:12px;z-index:5}
  #pop table{border-collapse:collapse;margin-top:4px} #pop td,#pop th{padding:1px 6px 1px 0;text-align:left;font-weight:normal} #pop th{color:var(--mut)} #pop b{font-weight:600}
- #stats{font-size:12px;line-height:1.55} #json{width:100%;height:80px;font:11px ui-monospace,monospace} .row{display:flex;gap:6px;margin:4px 0}
+ #stats{font-size:12px;line-height:1.55} #json{width:100%;height:80px;font:12px ui-monospace,monospace} .row{display:flex;gap:6px;margin:4px 0}
 </style></head><body>
 <div id="panel">
  <h1>Transit scoring</h1>
@@ -119,7 +119,7 @@ function stats() {
 }
 function legend() {
   const diff = $('colour').value === 'diff', j = +$('sizeby').value;
-  let h = `<b>${diff ? 'Score change vs default scoring' : 'Level of service (0–100)'}</b><div id="ramp" style="background:linear-gradient(90deg,${diff ? '#2b61c2,#f7f7f7,#cc2626' : '#d63027,#fdad61,#ffffbf,#a6d96a,#1a9850'})"></div><div style="display:flex;justify-content:space-between;width:180px"><span>${diff ? '−50' : '0'}</span><span>${diff ? '0' : '50'}</span><span>${diff ? '+50' : '100'}</span></div>`;
+  let h = `<b>${diff ? 'Score change vs default scoring' : 'Level of service (0–100)'}</b><div id="ramp" style="background:linear-gradient(90deg,${diff ? '#2b61c2,#f7f7f7,#d55e00' : '#d73027,#fdae61,#ffffbf,#a6d96a,#1a9850'})"></div><div style="display:flex;justify-content:space-between;width:180px"><span>${diff ? '−50' : '0'}</span><span>${diff ? '0' : '50'}</span><span>${diff ? '+50' : '100'}</span></div>`;
   if (j >= 0 && D.ncol) { h += `<div style="margin-top:6px"><b>Stop size = ${D.meta.count_labels[j]}</b> won by the stop<br><span style="color:var(--mut)">sum over the cells where this stop gives the level of service</span></div><div id="sizes">`;
     for (const f of [1, 0.25, 0.05]) { const d = 5 + 36 * Math.sqrt(f); h += `<div><i style="width:${d}px;height:${d}px"></i>${fmt(cur.sizeMax * f)}</div>`; } h += '</div>'; }
   $('legend').innerHTML = h;

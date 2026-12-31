@@ -92,7 +92,8 @@
       it.style.cssText = 'padding:6px 12px;cursor:pointer;color:#222;' + (c === lang ? 'font-weight:700;background:#eef3fa;' : ''); it.onmouseenter = () => { if (c !== lang) it.style.background = '#f3f3f3'; }; it.onmouseleave = () => { it.style.background = c === lang ? '#eef3fa' : ''; };
       it.onclick = () => { menu.style.display = 'none'; set(c); }; menu.appendChild(it); }); };
     btn.onclick = (e) => { e.stopPropagation(); fill(); const r = btn.getBoundingClientRect(); const low = r.top > innerHeight / 2;   // a bar at the bottom opens its menu upwards
-      menu.style.left = Math.max(8, Math.min(low ? r.left : r.right + 6, innerWidth - 145)) + 'px'; menu.style.top = low ? 'auto' : r.top + 'px'; menu.style.bottom = low ? (innerHeight - r.top + 8) + 'px' : 'auto'; menu.style.display = menu.style.display === 'none' ? 'block' : 'none'; };
+      menu.style.display = menu.style.display === 'none' ? 'block' : 'none'; const z = menu.currentCSSZoom || 1;
+      menu.style.left = Math.max(8, Math.min(low ? r.left : r.right + 6, innerWidth - 145 * z)) / z + 'px'; menu.style.top = low ? 'auto' : r.top / z + 'px'; menu.style.bottom = low ? (innerHeight - r.top + 8) / z + 'px' : 'auto'; };
     document.addEventListener('click', () => { menu.style.display = 'none'; });
     const d3 = document.getElementById('score3dButton'); grp.insertBefore(btn, d3 && d3.parentNode === grp ? d3.nextSibling : null);
     return true;

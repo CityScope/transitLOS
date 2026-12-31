@@ -15,6 +15,7 @@ import polars as pl
 
 from geohierarchy.h3_vector import cell_ids, cell_text, parents
 
+from ..scoring import share_link
 from . import share_model as M
 from .spec import CountrySpec
 
@@ -43,7 +44,7 @@ def arrays(spec: CountrySpec, fit: dict, cells: Union[str, Path]) -> tuple:
         A[f"score_{name}"] = (np.bincount(at, pop * score[name], len(c8))[keep] / people[keep]).astype(np.float32)
         A[f"moved_{name}"] = (X[keep] @ np.array(fit[key]["b"])).astype(np.float32)
     numbers = ("k", "m", "near", "disk", "moved_line", "level", "tilt")
-    return {"wide": max(fit[k]["disk"] for k in MODELS.values()), "models": {name: {k: fit[key][k] for k in numbers} for name, key in MODELS.items()}}, A
+    return {"wide": max(fit[k]["disk"] for k in MODELS.values()), "limits": [share_link.UP, share_link.DOWN, share_link.FULL], "models": {name: {k: fit[key][k] for k in numbers} for name, key in MODELS.items()}}, A
 
 
 def build(spec: CountrySpec, out_dir: Union[str, Path], fit: dict, cells: Union[str, Path]) -> int:

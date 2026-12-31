@@ -14,6 +14,8 @@ function __fieldUnitSuffix(key) {
 function __shapePopupNum(v, key) {
   if (v == null || v === '' || isNaN(v)) return String(v == null ? '-' : v);
   if (key && __isPercentField(key)) return (Number(v) * 100).toFixed(1) + '%';
+  var own = window.__columnText ? window.__columnText(key, v) : null;
+  if (own != null) return own;
   return window.__fmtLegendNum ? window.__fmtLegendNum(Number(v)) : String(v);
 }
 var __SOURCE_PREFIXES = ['acs5_','acs3_','acs1_','dhc_','lodes_wac_','lodes_rac_',

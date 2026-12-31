@@ -49,6 +49,7 @@ class CountrySpec:
         buildings_cache: Cache folder of the building footprints (``pycensus`` gba); None = the shared cache.
         metro_cache: Cache folder of the UN metropolitan areas and urban cores (``pycensus``); None = the shared cache.
         official_metro: The metropolitan areas are the official ones of the country (Europe: functional urban areas of Eurostat) and not those of the UN.
+        countries_cache: Cache folder of the outlines of the other countries (``pycensus`` Natural Earth), where route lines end; None = the pycensus cache.
         may_compete: From a feed folder to its route ids that may have competitors by law, a function of a module (``pyGTFSHandler.feed.Feed``); None: every route.
     """
 
@@ -77,6 +78,7 @@ class CountrySpec:
     water_files: Sequence[Path] = ()
     iso3: str = ""
     buildings_cache: Optional[Path] = None
+    countries_cache: Optional[Path] = None
     may_compete: Optional[Callable[[str], Collection[str]]] = None
 
     # -- folders ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

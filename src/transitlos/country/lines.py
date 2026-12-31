@@ -14,11 +14,14 @@ import shapely
 
 from .spec import CountrySpec
 
+BORDER_DEG = 0.005      # about 500 m: the error of the coarse borders of other countries
+
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
     from typing import Iterable
+    from typing import Sequence
     from typing import Optional
     from typing import Union
 
@@ -105,15 +108,56 @@ def all_lines(spec: CountrySpec) -> gpd.GeoDataFrame:
     return _join(parts)
 
 
-def cut(lines: gpd.GeoDataFrame, polygon: BaseGeometry) -> gpd.GeoDataFrame:
-    """The routes inside a polygon, cut at its border."""
-    hit = lines[lines.intersects(polygon)]
-    if hit.empty:
-        return hit
-    out = hit.copy()
-    out["geometry"] = shapely.intersection(hit.geometry.to_numpy(), polygon)
-    out = out[~out.geometry.is_empty & out.geometry.geom_type.isin(["LineString", "MultiLineString", "GeometryCollection"])]
-    return out.reset_index(drop=True)
+def foreign_land(spec: CountrySpec, bounds: Sequence[float]) -> BaseGeometry:
+    """The land of other countries (Natural Earth) within ``bounds``, ``BORDER_DEG`` away from every unit; empty for a country without ``iso3``."""
+    from pycensus.geometry.census_units.worldwide import natural_earth
+
+    if not spec.iso3:
+        return shapely.Polygon()
+    ne = natural_earth.load_countries(spec.countries_cache and str(spec.countries_cache))
+    box = shapely.box(*bounds).buffer(1.0)
+    other = ne[(ne["ADM0_A3"] != spec.iso3) & ne.intersects(box)]
+    own = shapely.union_all(spec.polygons().geometry.to_numpy()).simplify(BORDER_DEG / 5).buffer(BORDER_DEG)
+    return shapely.make_valid(shapely.union_all(shapely.intersection(shapely.make_valid(other.geometry.to_numpy()), box))).difference(own)
+
+
+def _linear(geom: BaseGeometry) -> list:
+    """The line pieces of a geometry (points where a line only touches an area are left out)."""
+    return [p for p in shapely.get_parts(geom) if p.geom_type == "LineString" and not p.is_empty]
+
+
+def cut(lines: gpd.GeoDataFrame, units: gpd.GeoSeries, foreign: BaseGeometry) -> dict:
+    """The routes of every unit, cut only where they enter another country: water and every other area inside or off the country leave them whole.
+
+    Args:
+        lines: The routes.
+        units: Polygons of the units, indexed by id.
+        foreign: Land of other countries (:func:`foreign_land`).
+
+    Returns:
+        ``{unit id: its routes}``: the pieces inside the unit, and those in no unit (over water) with the nearest one.
+    """
+    areas, codes = units.to_numpy(), list(units.index)
+    tree = shapely.STRtree(areas)
+    shapely.prepare(areas)
+    shapely.prepare(foreign)
+    got: dict = {}
+    for i, geom in enumerate(lines.geometry.to_numpy()):
+        if shapely.intersects(foreign, geom):
+            geom = geom.difference(foreign)
+        parts: dict = {}
+        for j in sorted(tree.query(geom, predicate="intersects")):
+            if shapely.contains_properly(areas[j], geom):
+                parts[j], geom = _linear(geom), shapely.LineString()
+                break
+            parts[j] = _linear(geom.intersection(areas[j]))
+            geom = geom.difference(areas[j])
+        for piece in _linear(geom):
+            parts.setdefault(tree.nearest(piece), []).extend([piece])
+        for j, p in parts.items():
+            if p:
+                got.setdefault(codes[j], []).append((i, p[0] if len(p) == 1 else shapely.MultiLineString(p)))
+    return {c: lines.iloc[[i for i, _ in rows]].assign(geometry=[g for _, g in rows]).reset_index(drop=True) for c, rows in got.items()}
 
 
 def _times(spec: CountrySpec, feed: str, day: str, without: frozenset) -> str:

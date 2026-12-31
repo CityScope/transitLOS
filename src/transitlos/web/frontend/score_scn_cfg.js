@@ -28,7 +28,7 @@
       '<button data-scn="cfg:' + key + '">' + (on ? 'Lock' : 'Configure') + '</button><button data-scn="reset:' + key + '">Reset</button></div>' + body + '</div>';
   }
   function classRow(attr, vals, dis) {
-    return '<table style="border-collapse:collapse;font-size:11px;width:100%">' + C().map((c, i) => '<tr><td style="padding:1px 4px 1px 0">' + esc(c.name) + '</td><td style="text-align:right"><input type="number" data-scn="' + attr + ':' + i +
+    return '<table style="border-collapse:collapse;font-size:12px;width:100%">' + C().map((c, i) => '<tr><td style="padding:1px 4px 1px 0">' + esc(c.name) + '</td><td style="text-align:right"><input type="number" data-scn="' + attr + ':' + i +
       '" min="0" max="100" step="1" value="' + vals[i] + '" style="width:58px"' + (dis ? ' disabled' : '') + '></td></tr>').join('') + '</table>';
   }
   function html() {

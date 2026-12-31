@@ -110,20 +110,25 @@ function __potOne(c, ref, d, y, ub, own) {   // one cell: density around it `d`,
 
 function __potOwn(data, field) { var f = (__POT.own[field] || []).filter(function(k) { return data[k]; })[0]; return f ? data[f] : null; }   // the cells' own density that goes with the density around them
 
+function __potZone(c, ref, x, y) {   // the side of the drawn limits a point of the graph is on: 1 more transit, 2 more housing, 0 neither
+  return __potOne(c, ref, Math.exp(x), y, 0, null).flag;
+}
+
 function __potCells(data, c) {
-  var dens = data[c.field], ub = data.unbuildable_share, los = data.level_of_service, pop = data.population, own = __potOwn(data, c.field), ref = __potLimit(data, c), out = { ref: ref, n: 0, x: [], y: [], w: [], flag: [], tp: [], hf: [], e: [], row: [] };
+  var dens = data[c.field], ub = data.unbuildable_share, los = data.level_of_service, pop = data.population, own = __potOwn(data, c.field), ref = __potLimit(data, c), out = { ref: ref, n: 0, bare: [], x: [], y: [], w: [], flag: [], tp: [], hf: [], e: [], row: [] };
   for (var i = 0; i < dens.length; i++) {
     var d = dens[i], y = los[i];
     if (d == null || y == null || !(d > 0)) continue;
     var w = pop ? (pop[i] > 0 ? pop[i] : 0) : 1;   // the people the row stands for, as in the other tabs
     if (!(w > 0)) continue;
     var q = __potOne(c, ref, d, y, ub ? ub[i] : 0, own ? own[i] : null);
-    out.x.push(Math.log(q.flag === 2 && own && own[i] > 0 ? own[i] : d)); out.y.push(y); out.e.push(q.ex); out.row.push(i); out.w.push(w); out.flag.push(q.flag); out.tp.push(q.tp); out.hf.push(isFinite(q.hp) ? Math.exp(q.hp) : NaN); out.n++;
+    var o = own && own[i] > 0 ? own[i] : d, a = Math.log(Math.min(o, d)), park = !!ub && ub[i] >= 0.5;   // housing at the cell's own density, transit at the lower of both, as they are judged; another cell where it is in neither zone
+    out.x.push(q.flag === 2 || (!q.flag && !park && __potZone(c, ref, a, y) === 2) ? Math.log(o) : a); out.bare.push(!q.flag && park); out.y.push(y); out.e.push(q.ex); out.row.push(i); out.w.push(w); out.flag.push(q.flag); out.tp.push(q.tp); out.hf.push(isFinite(q.hp) ? Math.exp(q.hp) : NaN); out.n++;
   }
   return out;
 }
 
-window.__potRule = { curve: __potCurve, limit: __potLimit, one: __potOne, cells: __potCells, own: __POT.own };   // the markers of the map use the same rule (web/frontend/potflags.js)
+window.__potRule = { curve: __potCurve, limit: __potLimit, one: __potOne, cells: __potCells, own: __POT.own, draw: __potDraw };   // the markers of the map use the same rule (web/frontend/potflags.js), the all-cities page the same graph
 
 function __potShare(sh, los) {   // the place's transit share at a level of service (the model's values at 0 ... 100, linear between)
   var x = Math.max(0, Math.min(100, los)), i = Math.min(99, Math.floor(x));
@@ -158,7 +163,7 @@ window.__potRidersOf = __potRidersOf; window.__potEstShare = __potEstShare;   //
 var __potTurn = 0;
 
 function renderPotential() {
-  var turn = ++__potTurn, host = document.getElementById('potPlot'), sum = document.getElementById('potSummary'), tb = document.getElementById('potTable');
+  var host = document.getElementById('potPlot'), sum = document.getElementById('potSummary'), tb = document.getElementById('potTable');
   var area = __mainArea('pot'), data = __mainData('pot'), table = typeof __areaTable === 'function' ? __areaTable(area) : (window.__statsData || {})[area], c = table && table.equity_curve;
   if (data && (!c || !data[c.field])) { var alt = ['pop_workplaces_total', 'population'].reduce(function(o, b) { return o.concat(['1km', '2km', '3km', '4km', '5km'].map(function(r) { return b + '_per_km2_buffer_' + r; })); }, []).filter(function(f) { return data[f]; })[0]; if (alt) c = { field: alt }; }   // the curve is fitted here when the page has none
   if (!data) { host.innerHTML = '<div style="padding:8px;color:#666;">Loading\u2026</div>'; sum.innerHTML = ''; tb.innerHTML = ''; return; }   // drawn again when the statistics arrive
@@ -167,7 +172,12 @@ function renderPotential() {
     sum.innerHTML = ''; tb.innerHTML = ''; return;
   }
   if (window.__potCountry && !window.__potCountry()) { host.innerHTML = '<div style="padding:8px;color:#666;">Loading\u2026</div>'; return; }
-  c = __potOfCountry(data) || __potCurve(data, c);
+  __potDraw(host, sum, tb, area, data, __potOfCountry(data) || __potCurve(data, c), {});
+}
+
+// The graph, its R2 and its table in three elements. `o`: {riders(cells): promise of [now, then] in place of the page's model, field: label of the density, city(row), where(row, lon, lat): of a graph with the cells of several places}
+function __potDraw(host, sum, tb, area, data, c, o) {
+  var turn = ++__potTurn;
   if (!c) { host.innerHTML = '<div style="padding:8px;color:#666;">Too few cells with a density.</div>'; sum.innerHTML = ''; tb.innerHTML = ''; return; }
   var cells = __potCells(data, c), n = cells.n;
   if (n < 20) { host.innerHTML = '<div style="padding:8px;color:#666;">Too few cells with a density.</div>'; sum.innerHTML = ''; tb.innerHTML = ''; return; }
@@ -185,7 +195,7 @@ function renderPotential() {
   var colour = ['#9aa5b1', '#e67e22', '#2980b9'];
   var meanW = cells.w.reduce(function(p, q) { return p + q; }, 0) / n, size = function(q) { return 1.6 * Math.min(2.6, Math.max(0.5, Math.sqrt(q / meanW))); };   // the surface of a dot follows its people: its weight in the curve
   [0, 1, 2].forEach(function(f) {
-    for (var k = 0; k < n; k++) if (cells.flag[k] === f && cells.x[k] >= xMin && cells.x[k] <= xMax)
+    for (var k = 0; k < n; k++) if (cells.flag[k] === f && !cells.bare[k] && cells.x[k] >= xMin && cells.x[k] <= xMax)
       dots += '<circle cx="' + px(cells.x[k]).toFixed(1) + '" cy="' + py(Math.max(yMin, Math.min(yMax, cells.y[k]))).toFixed(1) + '" r="' + (size(cells.w[k]) * (f ? 1.25 : 1)).toFixed(1) + '" fill="' + colour[f] + '" opacity="' + (f ? 0.45 : 0.35) + '"></circle>';
   });
   var trace = function(pts, colour, dash) { return pts.length < 2 ? '' : '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + colour + '" stroke-width="' + (dash ? 1 : 2) + '"' + (dash ? ' stroke-dasharray="4,3"' : '') + '></polyline>'; };
@@ -196,26 +206,27 @@ function renderPotential() {
     if (!c.bx || !c.by) return '';
     return trace(c.bx.map(function(yv, q) { var xv = c.by[q] + (low ? Math.min(__potInterp(c.bqx, c.bqy, yv), Math.log(1 - __POT.gap)) : 0); return xv >= xMin && xv <= xMax && yv >= yMin && yv <= yMax ? px(xv).toFixed(1) + ',' + py(yv).toFixed(1) : null; }).filter(Boolean), '#2980b9', low);
   };
-  var refv = cells.ref, refT = c.limT > 0 ? Math.min(refv, c.limT) : refv, limit = '', limX = xMax, DLIM = Math.log(c.limD);   // the level-of-service limit ends where the expected curve reaches it; the density limit ends where the density-given-level curve passes it
+  var refv = Math.max(cells.ref, 15), refT = c.limT > 0 ? Math.min(cells.ref, c.limT) : cells.ref, limit = '', limX = Infinity, DLIM;   // the level-of-service limit ends where the expected curve reaches it; the density limit ends where the density-given-level curve passes it
   for (i = 0; i < c.x.length; i++) if (c.y[i] >= refT) { limX = i > 0 && c.y[i] > c.y[i - 1] ? c.x[i - 1] + (c.x[i] - c.x[i - 1]) * (refT - c.y[i - 1]) / (c.y[i] - c.y[i - 1]) : c.x[i]; break; }
+  DLIM = Math.max(Math.log(c.limD), limX);   // more transit asks for both
   limX = Math.max(xMin, Math.min(xMax, limX));
-  if (refv >= yMin && refv <= yMax && limX > xMin) limit = '<line x1="' + padL + '" x2="' + px(limX) + '" y1="' + py(refv) + '" y2="' + py(refv) + '" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="6,3"></line>';
+  if (refv >= yMin && refv <= yMax && limX > xMin) limit = '<line x1="' + padL + '" x2="' + px(limX) + '" y1="' + py(refv) + '" y2="' + py(refv) + '" stroke="#37424d" stroke-width="1.2" stroke-dasharray="6,3"></line>';
   var dTop = yMax;
   var ax = c.ax || c.bx, ay = c.ay || c.by; if (ax && ay) for (i = 1; i < ay.length; i++) if ((ay[i - 1] - DLIM) * (ay[i] - DLIM) <= 0 && ay[i] !== ay[i - 1]) { dTop = Math.max(yMin, Math.min(yMax, ax[i - 1] + (ax[i] - ax[i - 1]) * (DLIM - ay[i - 1]) / (ay[i] - ay[i - 1]))); break; }
-  if (DLIM > xMin && DLIM < xMax) limit += '<line x1="' + px(DLIM) + '" x2="' + px(DLIM) + '" y1="' + py(yMin) + '" y2="' + py(dTop) + '" stroke="#c0392b" stroke-width="1.2" stroke-dasharray="6,3"></line>';
+  if (DLIM > xMin && DLIM < xMax) limit += '<line x1="' + px(DLIM) + '" x2="' + px(DLIM) + '" y1="' + py(yMin) + '" y2="' + py(dTop) + '" stroke="#37424d" stroke-width="1.2" stroke-dasharray="6,3"></line>';
   var axes = '<line x1="' + padL + '" y1="' + (h - padB) + '" x2="' + (w - padR) + '" y2="' + (h - padB) + '" stroke="#999"></line><line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (h - padB) + '" stroke="#999"></line>';
   __logTicks(xMin, xMax, 4).forEach(function(t) { var x = px(t); axes += '<line x1="' + x + '" y1="' + (h - padB) + '" x2="' + x + '" y2="' + (h - padB + 4) + '" stroke="#999"></line><text x="' + x + '" y="' + (h - padB + 15) + '" font-size="9" text-anchor="middle">' + __short(Math.exp(t)) + '</text>'; });
   __niceTicks(yMin, yMax, 4).forEach(function(t) { var y = py(t); axes += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - padR) + '" y2="' + y + '" stroke="#eee"></line><text x="' + (padL - 5) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end">' + t + '</text>'; });
   var axis = (__POT.own[c.field] || []).filter(function(k) { return data[k]; })[0] || c.field;   // the housing dots and curve are at the cell's own density, the others at that around it
-  axes += '<text x="' + ((padL + w - padR) / 2) + '" y="' + (h - 4) + '" font-size="10" text-anchor="middle" fill="#444">' + (__fieldLabel(axis) || axis) + ' (log scale)</text>';
+  axes += '<text x="' + ((padL + w - padR) / 2) + '" y="' + (h - 4) + '" font-size="10" text-anchor="middle" fill="#444">' + (o.field || __fieldLabel(axis) || axis) + '</text>';
   axes += '<text x="10" y="' + ((padT + h - padB) / 2) + '" font-size="10" text-anchor="middle" fill="#444" transform="rotate(-90 10 ' + ((padT + h - padB) / 2) + ')">Level of service</text>';
   host.innerHTML = '<svg width="100%" viewBox="0 0 ' + w + ' ' + h + '" style="max-width:100%;">' + axes + dots + line(true) + line(false) + limit + bline(true) + bline(false) + '</svg>' +
-    '<div style="font-size:10px;color:#666;margin:2px 0 6px;line-height:1.5;"><span style="color:#e67e22;">&#9679;</span> more transit &nbsp; <span style="color:#2980b9;">&#9679;</span> more housing &nbsp; <span style="color:#9aa5b1;">&#9679;</span> other &nbsp; <span style="color:#c0392b;font-weight:700;">&#9473;&#9473;</span> lower limits (level ' + cells.ref.toFixed(0) + ', density ' + Math.round(c.limD).toLocaleString('en-US') + ')</div>';
+    '<div style="font-size:12px;color:#666;margin:2px 0 6px;line-height:1.5;"><span style="color:#e67e22;">&#9679;</span> more transit &nbsp; <span style="color:#2980b9;">&#9679;</span> more housing &nbsp; <span style="color:#9aa5b1;">&#9679;</span> other &nbsp; <span style="color:#37424d;font-weight:700;">&#9473;&#9473;</span> lower limits (level ' + refv.toFixed(0) + ', density ' + Math.round(Math.exp(DLIM)).toLocaleString('en-US') + ')</div>';
   if (window.__dotCard && data.h3_cell && window.h3) window.__dotCard(host.querySelector('svg'), function(x, y) {   // the cell under the pointer, a flagged one before the others
-    var at = -1, bd = 36; for (var k = 0; k < n; k++) { var a = px(cells.x[k]) - x, b = py(Math.max(yMin, Math.min(yMax, cells.y[k]))) - y, e = (a * a + b * b) * (cells.flag[k] ? 1 : 1.7); if (e < bd && cells.x[k] >= xMin && cells.x[k] <= xMax) { bd = e; at = k; } }
+    var at = -1, bd = 36; for (var k = 0; k < n; k++) { if (cells.bare[k]) continue; var a = px(cells.x[k]) - x, b = py(Math.max(yMin, Math.min(yMax, cells.y[k]))) - y, e = (a * a + b * b) * (cells.flag[k] ? 1 : 1.7); if (e < bd && cells.x[k] >= xMin && cells.x[k] <= xMax) { bd = e; at = k; } }
     if (at < 0) return null;
     var ll = window.h3.cellToLatLng(data.h3_cell[cells.row[at]]), f = cells.flag[at];
-    return { x: px(cells.x[at]), y: py(Math.max(yMin, Math.min(yMax, cells.y[at]))), color: colour[f], text: Math.round(Math.exp(cells.x[at])).toLocaleString('en-US') + '/km\u00b2 \u2192 ' + cells.y[at].toFixed(1) + (f === 1 ? ' (' + cells.e[at].toFixed(1) + ')' : ''), lon: ll[1], lat: ll[0], where: function() { return window.__placeText(ll[1], ll[0]); } };
+    return { x: px(cells.x[at]), y: py(Math.max(yMin, Math.min(yMax, cells.y[at]))), color: colour[f], text: Math.round(Math.exp(cells.x[at])).toLocaleString('en-US') + '/km\u00b2 \u2192 ' + cells.y[at].toFixed(1) + (f === 1 ? ' (' + cells.e[at].toFixed(1) + ')' : ''), lon: ll[1], lat: ll[0], city: o.city && o.city(cells.row[at]), where: function() { return o.where ? o.where(cells.row[at], ll[1], ll[0]) : window.__placeText(ll[1], ll[0]); } };
   });
   sum.innerHTML = '<div style="font-size:12px;font-weight:600;color:#444;line-height:1.1;">R&sup2; = ' + (isFinite(r2) ? r2.toFixed(2) : 'n/a') + '</div>';
   // what the flags add up to
@@ -227,13 +238,13 @@ function renderPotential() {
   }
   var pct = function(a, b) { return b > 0 ? (100 * a / b).toFixed(1) + '%' : '-'; }, num = function(v) { return __fmtLegendNum(v); };
   var short = tot[1][1] > 0 ? (tot[1][2] / tot[1][1]).toFixed(0) + ' points short' : '-';
-  tb.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px;"><tr style="text-align:right;color:#555;"><th style="text-align:left;">Cells</th><th>people</th><th>potential</th></tr>' +
-    '<tr style="text-align:right;"><td style="text-align:left;color:#e67e22;">more transit</td><td>' + num(tot[1][1]) + ' (' + pct(tot[1][1], popAll) + ')</td><td id="potRiders">' + (!(tot[1][1] > 0) ? '-' : c.sh || window.__shareRiders ? '\u2026' : short) + '</td></tr>' +
+  tb.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:4px;"><tr style="text-align:right;color:#555;"><th style="text-align:left;">Cells</th><th>people</th><th>potential</th></tr>' +
+    '<tr style="text-align:right;"><td style="text-align:left;color:#e67e22;">more transit</td><td>' + num(tot[1][1]) + ' (' + pct(tot[1][1], popAll) + ')</td><td data-riders>' + (!(tot[1][1] > 0) ? '-' : c.sh || o.riders || window.__shareRiders ? '\u2026' : short) + '</td></tr>' +
     '<tr style="text-align:right;"><td style="text-align:left;color:#2980b9;">more housing</td><td>' + num(tot[2][1]) + ' (' + pct(tot[2][1], popAll) + ')</td><td>' + (tot[2][1] > 0 ? '+' + num(tot[2][2]) + ' residents at typical density' : '-') + '</td></tr>' +
     '<tr style="text-align:right;color:#777;"><td style="text-align:left;">other</td><td>' + num(tot[0][1]) + ' (' + pct(tot[0][1], popAll) + ')</td><td></td></tr></table>';
-  if (tot[1][1] > 0) __potRiders(area, data, c, cells).then(function(v) {   // new transit users, and the transit share of the area now and then
+  if (tot[1][1] > 0) (o.riders ? o.riders(cells) : __potRiders(area, data, c, cells)).then(function(v) {   // new transit users, and the transit share of the area now and then
     var digits = v && 100 * (v[1] - v[0]) / popAll < 0.1 ? 2 : 1, share = function(a) { return (100 * a / popAll).toFixed(digits) + '%'; };
-    var el = document.getElementById('potRiders'); if (turn !== __potTurn || !el) return;
+    var el = tb.querySelector('[data-riders]'); if (turn !== __potTurn || !el) return;
     el.innerHTML = v ? '<div>+' + num(Math.max(0, v[1] - v[0])) + ' transit users</div><div style="color:#777;">' + share(v[0]) + ' \u2192 ' + share(v[1]) + '</div>' : short;
   });
 }

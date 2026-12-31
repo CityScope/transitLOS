@@ -7,7 +7,7 @@ out["r2_density"], out["variables"][0]      # {"name", "gain", "influence", "slo
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 
@@ -34,7 +34,7 @@ def spatial_groups(h3_cells: np.ndarray, min_groups: int = 8, max_share: float =
 
 def correlation(los: np.ndarray, density: np.ndarray, weight: np.ndarray, variables: dict[str, np.ndarray], groups: np.ndarray, top: int = 12, seed: int = 0,
                 resolution: Optional[dict[str, np.ndarray]] = None, min_resolution: int = MEDIUM, lon: Optional[np.ndarray] = None, lat: Optional[np.ndarray] = None,
-                local_top: int = 12, anchors: int = 60) -> Optional[dict]:
+                local_top: int = 12, anchors: int = 60, places: Optional[np.ndarray] = None, coarse: Sequence[str] = ()) -> Optional[dict]:
     """Held-out gain and influence of each census variable beyond density (:func:`pycensus.stats.controlled.correlation`).
 
     Args:
@@ -51,6 +51,8 @@ def correlation(los: np.ndarray, density: np.ndarray, weight: np.ndarray, variab
         lat: Latitudes.
         local_top: Variables read locally.
         anchors: Local models.
+        coarse: Variables of low resolution, corrected with the others averaged over the same units.
+        places: Place of each cell; each place is then compared only with itself.
 
     Returns:
         ``n``, ``r2_density``, ``r2_top``, ``r2_top_local``, ``reference_slope``, ``variables``, ``min_resolution``; None with too few cells.
@@ -58,4 +60,4 @@ def correlation(los: np.ndarray, density: np.ndarray, weight: np.ndarray, variab
     from pycensus.stats import controlled
 
     return controlled.correlation(los, density, weight, variables, groups, top=top, seed=seed, resolution=resolution, min_resolution=min_resolution,
-                                  lon=lon, lat=lat, local_top=local_top, anchors=anchors)
+                                  lon=lon, lat=lat, local_top=local_top, anchors=anchors, places=places, coarse=coarse)

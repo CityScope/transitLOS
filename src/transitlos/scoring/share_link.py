@@ -21,6 +21,17 @@ def share_of(S: np.ndarray, link: dict | None, off: Optional[np.ndarray] = None)
     return o / (1 - p + o)
 
 
+UP, DOWN = 0.7, 1.0      # the most density and census raise and lower the log-odds of a place's share: twice and 1 / 2.7 times the odds
+FULL = 0.5               # ``UP`` counts in full from this part of the mean level of service and not at all without service
+
+
+def limited(moved: object, level: object, mean: object) -> object:
+    """The shift of the log-odds by density and census (``moved``, without what the level of service tells) within its limits: a place with hardly any service has hardly any transit use, whatever its density.
+    ``level``: level of service of the place, ``mean``: that of all of them. numpy arrays or torch tensors; ``national_share.js`` has the same."""
+    up = UP * (level / (FULL * mean)).clip(0, 1)
+    return (up - (up - moved).clip(0, 99)).clip(-DOWN, 99)
+
+
 def score_for_share(t: float, link: dict, off: Optional[np.ndarray] = None) -> np.ndarray:
     """Level of service (0-100) a cell needs for the transit share ``t`` (0-1) with the line and the cell's shift ``off`` (100 where even a perfect service falls short: the goal is then the cap)."""
     t = np.clip(np.asarray(t, float), 0, 1 - 1e-9)

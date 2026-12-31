@@ -185,7 +185,7 @@
       const prop = l.type === 'fill' ? 'fill-color' : l.type === 'symbol' ? 'icon-color' : 'circle-color';
       const g = guarded.get(id), cur = g ? g[1] : m.getPaintProperty(id, prop);
       if (!origFill.has(id)) { if (!Array.isArray(cur) || JSON.stringify(cur).indexOf('"level_of_service"') < 0) continue; origFill.set(id, JSON.stringify(cur)); }
-      const next = JSON.parse(origFill.get(id).split('"level_of_service"').join('"' + col + '"'));
+      const next = JSON.parse((window.ColorCols ? ColorCols.recolour(origFill.get(id)) : origFill.get(id)).split('"level_of_service"').join('"' + col + '"'));
       if (g) g[1] = next; else if (JSON.stringify(cur) !== JSON.stringify(next)) m.setPaintProperty(id, prop, next);   // the same colours again would redraw the map, and this runs whenever it comes to rest
     }
   }
@@ -238,6 +238,8 @@
   const estShare = (score, off, m) => window.__potEstShare(score, off, m);   // stats_potential.js
   window.__shareRiders = (area, data, rows) => window.__potRidersOf((CFG.scoring || '').replace(/scoring\.json.*$/, ''), presetName(), rows);   // the Potential tab (stats_potential.js)
   const SHARE_DIV = ['#b2182b', '#ef8a62', '#fddbc7', '#f7f7f7', '#d1e5f0', '#67a9cf', '#2166ac'];
+  const own = { los: STOPS.slice(), col: SEQ.slice() };
+  window.addEventListener('palettechange', () => [['los', STOPS], ['col', SEQ]].forEach(([k, r]) => r.splice(0, r.length, ...(ColorCols.ramp(k, r.length) || own[k]))));   // the colour maps chosen in the panel (colorcols.js)
   window.__scoreRamps = { SEQ, DIV, SHARE_DIV, STOPS };   // the legend of Color by draws exactly the colours the cells get
   function cbColour(id, val, res) {
     const f = window.__colorBy;
@@ -309,7 +311,7 @@
     }
     paint();
   }
-  function recomputeOne(D) { const t = performance.now(); score(D, params, D.los); aggregate(D); D.ms = performance.now() - t; if (window.__scoreSyncStops && D === focusState()) syncStops(D, true); }
+  function recomputeOne(D) { const t = performance.now(); score(D, params, D.los); aggregate(D); D.ms = performance.now() - t; if (window.__scoreSyncStops && D === focusState()) syncStops(D); }
   let timer = 0;
   /* the area the scenarios work on: the loaded state under the centre of the map (the first loaded when the centre is in none) */
   let focusKey = '', focusName = '';
@@ -376,7 +378,7 @@
   function recompute(remote) {
     clearTimeout(timer); if (!remote) saveScoring();
     if (window.__scoreBusy) window.__scoreBusy.start('score', 'Updating level of service');
-    timer = setTimeout(() => { order.forEach((n) => { recomputeOne(states[n]); states[n].los0 = null; states[n].los0Busy = false; }); paint(); uPrep().then((ok) => { if (ok) paint(); }); requestAnimationFrame(() => setTimeout(() => window.dispatchEvent(new CustomEvent('scoringchange', { detail: { params } })), 150)); /* the map of this city repaints first; the tables, scenarios and the other cities follow */ setTimeout(window.__scoreSyncStats, 400); try { if (!/^(scn)?$/.test(window.__statsTab) && window.__renderActiveTab) window.__renderActiveTab(); } catch (err) { /* the statistics panel is closed */ } if (window.__scoreBusy) window.__scoreBusy.done('score'); }, 150);
+    timer = setTimeout(() => { order.forEach((n) => { recomputeOne(states[n]); states[n].los0 = null; states[n].los0Busy = false; }); if (!focusState()) syncStops(null); paint(); uPrep().then((ok) => { if (ok) paint(); }); requestAnimationFrame(() => setTimeout(() => window.dispatchEvent(new CustomEvent('scoringchange', { detail: { params } })), 150)); /* the map of this city repaints first; the tables, scenarios and the other cities follow */ setTimeout(window.__scoreSyncStats, 400); try { if (!/^(scn)?$/.test(window.__statsTab) && window.__renderActiveTab) window.__renderActiveTab(); } catch (err) { /* the statistics panel is closed */ } if (window.__scoreBusy) window.__scoreBusy.done('score'); }, 150);
   }
   /* the R² table of the scorings (score_donut.js; precomputed, a Custom scoring is computed here) and the curves */
   let customSaved = null;
@@ -552,40 +554,47 @@
     if (!precomputed && window.__scoreCorLive && !(SCEN_KEY[shown] && (!window.__scoreScenPrecomputed || window.__scoreScenPrecomputed(shown)) && SSC === null && CFG.statsScenarios && name !== 'Custom')) window.__scoreCorLive.schedule(Object.keys(sd));   // a Custom score, a scenario or edits: the correlation is computed here
   }
 
-  /* the stop markers of the map (labels, colours, popups) show the score of the scenario on show: the published score of a stop times the change of its station's best score since the base of this scoring */
-  function syncStops(D, base) {
-    const fc = window.__stopsFC; if (!fc || !D || !D.sll) return;
-    const S = D.S, P = D.P, mx = new Float32Array(S);
-    for (let s = 0; s < S; s++) { let v = 0; for (let q = 0; q < P; q++) if (D.ss[s * P + q] > v) v = D.ss[s * P + q]; mx[s] = v; }
-    if (!D.stMax0 || D.stMax0.length !== S) D.stMax0 = mx.slice();   /* the reference: the stations' best scores under the scoring the page opened with, kept across scoring changes */
-    if (!D.stOf) {   // each published stop takes the station nearest to it (within 400 m)
+  /* the stop markers of the map (labels, colours, popups) under the scoring and the scenario on show: a stop keeps its own mode, headway and speed; edits change them as they change the best service of its station */
+  const MODES = ['bus', 'tram', 'rail'], ownMode = (p) => Math.max(0, MODES.indexOf(p.station_mode || p.mode));
+  function syncStops(D) {
+    const fc = window.__stopsFC; if (!fc || !params) return; if (D && !D.sll) D = null;   // no city data yet: each stop by its own service
+    const P = D && D.P, Sp = Scoring.prepare(params), E = D && D.edit, one = new Float32Array(1);
+    if (D && !D.svc0) D.svc0 = E && E.baseHh ? { md: E.baseMd, hh: E.baseHh, vv: E.baseVv } : { md: D.md.slice(), hh: D.hh.slice(), vv: D.vv.slice() };   // the services without edits
+    const B = D && D.svc0, S0 = D ? B.md.length / P : 0, ss0 = new Float32Array(S0 * P || 0); if (D) Scoring.stopScores(Sp, B.md, B.hh, B.vv, B.md.length, ss0);
+    const best = (ss, s) => { let b = s * P; for (let q = b + 1; q < b + P; q++) if (ss[q] > ss[b]) b = q; return ss[b] > 0 ? b : -1; }, of = (m, h, v) => { Scoring.stopScores(Sp, [m], [h], [v], 1, one); return one[0]; };
+    if (D && !D.stOf) {   // the station of a stop: near (within 400 m) and with a service like its own, as other stations may lie beside it
       const G = 200, cx = (x) => Math.floor(x * G), key = (a, b) => a * 1e6 + b, box = new Map();   // stations by 0.005 degree boxes: only the ones around a stop are compared
-      for (let s = 0; s < S; s++) { const k = key(cx(D.sll[2 * s]), cx(D.sll[2 * s + 1])), a = box.get(k); if (a) a.push(s); else box.set(k, [s]); }
+      for (let s = 0; s < S0; s++) { const k = key(cx(D.sll[2 * s]), cx(D.sll[2 * s + 1])), a = box.get(k); if (a) a.push(s); else box.set(k, [s]); }
       D.stOf = fc.features.map((f) => {
-        const p = f.properties, x = cx(p.lon), y = cx(p.lat); let b = -1, bd = 400 * 400;
-        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const s of box.get(key(x + i, y + j)) || []) { const dx = (D.sll[2 * s] - p.lon) * 82000, dy = (D.sll[2 * s + 1] - p.lat) * 111000, d = dx * dx + dy * dy; if (d < bd || (d === bd && s < b)) { bd = d; b = s; } }
+        const p = f.properties, x = cx(p.lon), y = cx(p.lat), m = ownMode(p), h = +p.headway_minutes; let b = -1, bd = Infinity;
+        for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const s of box.get(key(x + i, y + j)) || []) {
+          const d = Math.hypot((D.sll[2 * s] - p.lon) * 82000, (D.sll[2 * s + 1] - p.lat) * 111000); if (d > 400) continue;
+          let far = 400; for (let q = s * P; q < s * P + P; q++) if (B.md[q] >= 0 && B.hh[q] > 0 && h > 0) far = Math.min(far, 100 * Math.abs(Math.log(B.hh[q] / h)) + (B.md[q] === m ? 0 : 100));
+          if (d + far < bd) { bd = d + far; b = s; }
+        }
         return b;
       });
     }
-    const Sp = Scoring.prepare(params);
-    if (D.stGain === undefined) {   // the page's published stop scores per unit of the engine's station score under the opening scoring: one factor for all stops (the published scale), not one per stop
-      let sa = 0, sb = 0; fc.features.forEach((f, i) => { const q = D.stOf[i], v = f.properties.stop_score; if (q >= 0 && v != null && D.stMax0[q] > 0) { sa += v; sb += D.stMax0[q]; } });
-      D.stGain = sb > 0 ? sa / sb : 1;
-    }
     fc.features.forEach((f, i) => {
-      const p = f.properties, s = D.stOf[i]; if (s < 0) return;
-      if (p.__s0 === undefined) p.__s0 = p.stop_score == null ? null : p.stop_score;
-      if (p.__s0 === null) return;
-      p.stop_score = Math.max(0, Math.min(100, mx[s] * D.stGain)); delete p.__new_access;   // the stop's own score under the scoring on show
-      {   // the components of the station's best profile under the current scoring
-        let q0 = 0, b = -1; for (let q = 0; q < P; q++) if (D.ss[s * P + q] > b) { b = D.ss[s * P + q]; q0 = q; }
-        const i = s * P + q0, pr = Scoring.stopParts(Sp, D.md[i], D.hh[i], D.vv[i]);
-        p.mrc_score = pr.mode * 100; p.speed_score = pr.speed * 100; p.frequency_score = pr.headway * 100;   // the three factors of the scoring on show, each 0-100 p.headway_minutes = D.hh[i]; p.avg_speed_kmh = D.vv[i]; D.__partsOn = true;
+      const p = f.properties, s = D ? D.stOf[i] : -1;
+      if (p.__own === undefined) p.__own = p.stop_score == null ? null : [ownMode(p), +p.headway_minutes, +p.avg_speed_kmh];
+      if (p.__own === null) return;
+      let [m, h, v] = p.__own;
+      if (s >= 0) {
+        const q0 = best(ss0, s), q = best(D.ss, s);
+        if (q < 0) h = q0 < 0 ? h : Infinity;   // no service left
+        else if (q0 < 0) { m = D.md[q]; h = D.hh[q]; v = D.vv[q]; }
+        else { if (D.md[q] !== B.md[q0]) m = D.md[q]; h *= D.hh[q] / B.hh[q0]; if (B.vv[q0] > 0) v *= D.vv[q] / B.vv[q0]; }
       }
+      const none = !isFinite(h), pr = none ? { mode: 0, speed: 0, headway: 0 } : Scoring.stopParts(Sp, m, h, v);
+      p.stop_score = none ? 0 : Math.max(0, Math.min(100, 100 * of(m, h, v))); delete p.__new_access;
+      p.mrc_score = pr.mode * 100; p.speed_score = pr.speed * 100; p.frequency_score = pr.headway * 100; if (!none) { p.headway_minutes = h; p.avg_speed_kmh = v; }
     });
+    if (D) D.__partsOn = true;
     if (window.__refreshStopsData) window.__refreshStopsData();
   }
-  window.__scoreSyncStops = () => { const D = focusState(); if (D) syncStops(D, false); };
+  window.__scoreSyncStops = () => syncStops(focusState());
+  const firstStops = (n) => { if (focusState()) return; if (window.__stopsFC && window.__refreshStopsData && params) syncStops(null); else if (n < 120) setTimeout(() => firstStops(n + 1), 500); };   // the map opens with the scoring in use
   /* a preset the build baked (and nothing edited): the statistics read the score columns the Python build wrote into the stats files (and its precomputed correlation and equity curves): nothing is loaded or computed */
   const fitLos = new WeakMap();
   function syncBaked() {
@@ -612,14 +621,14 @@
   function addStyle() {
     if (document.getElementById('scoreTabStyle')) return;
     const st = document.createElement('style'); st.id = 'scoreTabStyle';
-    st.textContent = '#statsPanel .statsTabPanel:not(#statsTab_ranking){overflow:auto;max-height:calc(min(100vh - 150px,780px) - 75px)}body.scoreEditing #statsPanel .statsTabPanel:not(#statsTab_ranking){max-height:calc(min(100vh - 260px,680px) - 75px)}' +
+    st.textContent = '#statsPanel .statsTabPanel:not(#statsTab_ranking){overflow:auto;box-sizing:border-box;flex-shrink:1;min-height:0;max-height:calc(min(100vh - 150px,780px) - 75px)}body.scoreEditing #statsPanel .statsTabPanel:not(#statsTab_ranking){max-height:calc(min(100vh - 260px,680px) - 75px)}' +
       '#statsTab{--bg:#fff;--fg:#222;--mut:#666;--line:#ddd;--card:#f7f7f7;--acc:#2a6fdb}' +
       '#statsTab .ed{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 8px;margin:8px 0} #statsTab .edt{font-weight:600;margin-bottom:3px}' +
-      '#statsTab .sr{display:block;color:var(--mut);margin:3px 0 0;font-size:12px} #statsTab .hint{color:var(--mut);font-size:11px;margin-top:4px}' +
+      '#statsTab .sr{display:block;color:var(--mut);margin:3px 0 0;font-size:12px} #statsTab .hint{color:var(--mut);font-size:12px;margin-top:4px}' +
       '#statsTab .srow{display:flex;align-items:center;justify-content:space-between;gap:6px} #statsTab .sname{flex:1} #statsTab .snum{width:64px;font-size:12px;padding:1px 3px}' +
       '#statsTab input[type=range]{width:100%;margin:0 0 4px} #statsTab select{width:100%;margin:2px 0}' +
       '#statsTab .plot{display:block;margin-top:4px;max-width:100%} #statsTab .pbg{fill:var(--bg);stroke:var(--line)} #statsTab .grid{stroke:var(--line);stroke-dasharray:2 3}' +
-      '#statsTab .tick{fill:var(--mut);font-size:9px} #statsTab .curve{stroke:var(--acc);stroke-width:2;fill:none} #statsTab .refcurve{stroke:var(--mut);stroke-width:1;stroke-dasharray:3 3;opacity:.7;fill:none}' +
+      '#statsTab .tick{fill:var(--mut);font-size:11.5px} #statsTab .curve{stroke:var(--acc);stroke-width:2;fill:none} #statsTab .refcurve{stroke:var(--mut);stroke-width:1;stroke-dasharray:3 3;opacity:.7;fill:none}' +
       '#statsTab .pt{fill:var(--acc);stroke:var(--bg);stroke-width:1.5;cursor:grab}' +
       '.scoreHide{display:none !important} ' +
       'html.mapdark #statsTab{--bg:#171717;--fg:#e6e6e6;--mut:#999;--line:#333;--card:#1f1f1f;--acc:#6aa0ff}';
@@ -638,7 +647,7 @@
       '<div style="display:flex;gap:6px;margin-bottom:6px;"><label style="flex:2;">Scoring<select id="scorePreset" style="width:100%;"></select></label><button id="scoreConfigure" type="button" style="align-self:flex-end">Configure</button>' +
       '</div>' +
       '<div id="scoreLegend" style="display:none;margin-bottom:6px;"><div style="height:10px;border-radius:2px;background:linear-gradient(to right,#b2182b,#ef8a62,#fddbc7,#f7f7f7,#d1e5f0,#67a9cf,#2166ac);"></div>' +
-      '<div style="display:flex;justify-content:space-between;color:#666;font-size:11px;"><span>&minus;30</span><span>0</span><span>+30</span></div></div>' +
+      '<div style="display:flex;justify-content:space-between;color:#666;font-size:12px;"><span>&minus;30</span><span>0</span><span>+30</span></div></div>' +
       '<div id="scoreTable" style="margin-bottom:6px;overflow-x:auto;"></div>' +
       '<div id="scoreStatus" style="color:#666;margin-bottom:6px;"></div></div>';
     bar.parentNode.appendChild(panel);
@@ -666,7 +675,7 @@
     if (INDEX && INDEX.states && INDEX.states.length === 1 && window.__uTiles) { __uTiles.path = CFG.base + INDEX.states[0].path; __uTiles.load(__uTiles.path); }
     if (INDEX && INDEX.states && INDEX.states.length === 1 && window.__uSample) window.__uSample.load(CFG.base + INDEX.states[0].path).then((ok) => { if (ok && params && defaults) uPrep().then(() => paint()); });
     if (CFG.baked && PRESETS[0] && !defaults) { defaults = JSON.parse(JSON.stringify(PRESETS[0].params)); if (!params) params = JSON.parse(JSON.stringify(defaults)); }   // the scoring the baked colours have: known before any data loads
-    const tryTab = () => { if (!addTab()) setTimeout(tryTab, 500); }; tryTab();
+    const tryTab = () => { if (!addTab()) setTimeout(tryTab, 500); }; tryTab(); firstStops(0);
     const hook = () => { const m = window.__mainMap || window.__map; if (!m) { setTimeout(hook, 500); return; }
       const noStreets = () => { const c = document.querySelector('input[name="__overlay_group"][value="streets"]'); if (!c) return false; if (c.checked) { c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); } const l = c.closest('label'); if (l) l.style.display = 'none'; return true; };   // the street colours are the published score's: they do not follow the scoring or the scenarios
       let nt = 0; const ni = setInterval(() => { if (noStreets() || ++nt > 60) clearInterval(ni); }, 500);
@@ -685,7 +694,7 @@
   // for the map editor (score_edit.js): load the area, recompute and recolour after an edit, the scoring in use, the colour mode
   window.__scoreApi = {
     load: async (full) => { const idle = async () => { for (let i = 0; i < 1200 && busy; i++) await new Promise((r) => setTimeout(r, 100)); }; await idle(); const B = window.__scoreBusy, first = !focusState(); if (B && first) B.start('load', 'Loading the city data'); try { await ensureStates(full); await idle(); } finally { if (B && first) B.done('load'); } return focusState(); },   // states in view still loading: wait, so the focus state is the one under the map centre
-    recompute: () => { order.forEach((n) => { recomputeOne(states[n]); states[n].los0 = null; }); paint(); { const D0 = focusState(); if (D0) syncStops(D0, true); } window.__scoreSyncStats(); },
+    recompute: () => { order.forEach((n) => { recomputeOne(states[n]); states[n].los0 = null; }); paint(); { const D0 = focusState(); if (D0) syncStops(D0); } window.__scoreSyncStats(); },
     // after an edit: every stop score (cheap), then only the cells that list a changed station or a new station's cell, and the coarser
     // levels updated by the change of those cells
     recomputeEdit: (info, quiet) => {
@@ -714,7 +723,7 @@
         const ce = D.cenRef && D.cenRef[c];
         if (ce) for (let j = 0; j < ce.length; j++) ce[j][0] += dw;
       }
-      if (!quiet) { syncStops(D, false); if (tilesOn()) uPrep().then(() => { paint(); window.__scoreSyncStats(); }); else { paint(); window.__scoreSyncStats(); } }   // quiet: the scenario comparison scores a scenario without drawing it
+      if (!quiet) { syncStops(D); if (tilesOn()) uPrep().then(() => { paint(); window.__scoreSyncStats(); }); else { paint(); window.__scoreSyncStats(); } }   // quiet: the scenario comparison scores a scenario without drawing it
       return cells.length;
     },
     setParams: (p) => { params = JSON.parse(JSON.stringify(p)); const sel = $('scorePreset'); if (sel) sel.value = 'custom'; recompute(); },   // the Custom score: the configure popup hands over its parameters

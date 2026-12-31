@@ -48,6 +48,9 @@
     "streetLength1km": "Street length within 1 km",
     "streetLength3km": "Street length within 3 km",
     "nNodes1km": "N nodes within 1 km",
-    "nNodes3km": "N nodes within 3 km"
+    "nNodes3km": "N nodes within 3 km",
+    "urbanization_smod": "Degree of urbanization",
+    "gba_builtAreaPopulationEstimate": "Population estimated from built area (GBA)",
+    "network_value_musd": "Network value (million $)"
   }
 }

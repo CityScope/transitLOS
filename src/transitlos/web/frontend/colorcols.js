@@ -7,6 +7,25 @@
   const DIV = ['#b2182b', '#ef8a62', '#fddbc7', '#f7f7f7', '#d1e5f0', '#67a9cf', '#2166ac'];
   const P = root.ColorCols = {};
 
+  /* ---- colour maps the user can take instead of the default: the level of service is red-yellow-green, a column blue, unless chosen otherwise in this visit ---- */
+  const LOS = ['#d73027', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#d9ef8b', '#a6d96a', '#66bd63', '#1a9850'];
+  const MAPS = {
+    Viridis: ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725'],
+    Cividis: ['#00224e', '#213b6e', '#4c556c', '#6c6e72', '#8e8978', '#b2a570', '#d9c25c', '#fee838'],
+    Plasma: ['#0d0887', '#5302a3', '#8b0aa5', '#b83289', '#db5c68', '#f48849', '#febd2a', '#f0f921'],
+    'Red-yellow-blue': ['#d73027', '#f46d43', '#fdae61', '#fee090', '#ffffbf', '#e0f3f8', '#abd9e9', '#74add1', '#4575b4'],
+  };
+  const chosen = { los: '', col: '' }, kind = () => (P.is(root.__colorBy) || /_share$/.test(root.__colorBy || '') ? 'col' : 'los');
+  P.palettes = () => [['', kind() === 'los' ? LOS : SEQ], ...(kind() === 'los' ? [['Blue', SEQ]] : [['Red-yellow-green', LOS]]), ...Object.entries(MAPS)];
+  P.palette = () => chosen[kind()];
+  const colours = (name) => (name === 'Blue' ? SEQ : name === 'Red-yellow-green' ? LOS : MAPS[name] || null);
+  const hex = (c) => (c[0] === '#' ? c : '#' + c.match(/\d+/g).slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
+  /** The chosen ramp of the level of service ('los') or of a column ('col') with n colours; null: the default. */
+  P.ramp = (k, n) => { const c = colours(chosen[k]); return c && Array.from({ length: n }, (_, i) => hex(root.FancyMaps.colorby.at(c, i / (n - 1)))); };
+  /** The text of a layer's colours with the chosen ramp of the level of service. */
+  P.recolour = (text) => { const c = P.ramp('los', LOS.length); return c ? LOS.reduce((t, h, i) => t.split('"' + h + '"').join('"' + c[i] + '"'), text) : text; };
+  P.choose = (name) => { chosen[kind()] = name; root.dispatchEvent(new Event('palettechange')); root.dispatchEvent(new Event('colorbychange')); if (root.__scoreRepaintBuildings) root.__scoreRepaintBuildings(); };
+
   /** Short text of a number, at most 3 significant figures. */
   P.short = (v) => {
     if (v == null || v !== v) return '–';
@@ -20,7 +39,7 @@
   P.scale = (kind, values, palette) => {
     const seen = values.filter((v) => v !== null && v !== undefined && v !== '');
     if (kind === 'categorical' || kind === 'text' || seen.some((v) => typeof v === 'string' && isNaN(+v))) {
-      const cats = [...new Set(seen.map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), C = palette || ['#2a6fdb', '#e07b1a', '#2e8b57', '#c0392b', '#7b4fb3', '#8c6d3f', '#d64f92', '#4a8a96'];
+      const cats = [...new Set(seen.map(String))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), C = palette || ['#2a6fdb', '#e07b1a', '#0072b2', '#d55e00', '#7b4fb3', '#8c6d3f', '#d64f92', '#4a8a96'];
       return { categories: Object.fromEntries(cats.map((c, i) => [c, C[i % C.length]])) };
     }
     const s = seen.map(Number).filter(isFinite).sort((a, b) => a - b);
@@ -28,7 +47,7 @@
     const percent = kind === 'share' && s[s.length - 1] <= 1.0001;
     let edges = root.FancyMaps.colorby.roundEdges(s);
     if (edges.length < 2) edges = [edges[0], edges[0] + (percent ? 0.01 : 1)];
-    const ramp = edges[0] < 0 && edges[edges.length - 1] > 0 ? DIV : SEQ, n = edges.length - 1;
+    const ramp = edges[0] < 0 && edges[edges.length - 1] > 0 ? DIV : P.ramp('col', SEQ.length) || SEQ, n = edges.length - 1;
     const colours = edges.slice(0, n).map((_, i) => root.FancyMaps.colorby.at(ramp, n > 1 ? i / (n - 1) : 0.5));
     return { edges, colours, percent };
   };
@@ -145,7 +164,7 @@
   function legend(s) {
     const box = document.getElementById('colorByLegend'); if (!box || !s) return;
     const html = s.categories ? Object.entries(s.categories).map(([v, c]) => '<div style="display:flex;gap:6px;align-items:center"><i style="width:11px;height:11px;border-radius:3px;background:linear-gradient(' + c + ',' + c + ')"></i><span>' + String((s.labels || {})[v] || v).replace(/</g, '&lt;') + '</span></div>').join('')
-      : '<div style="display:flex;height:8px;border-radius:2px;overflow:hidden">' + s.colours.map((c) => '<i style="flex:1;background:' + c + '"></i>').join('') + '</div><div style="display:flex;justify-content:space-between;font-size:10px;margin:0 -2px">' + s.edges.map((e) => '<span>' + P.text(s, e) + '</span>').join('') + '</div>';
+      : '<div style="display:flex;height:8px;border-radius:2px;overflow:hidden">' + s.colours.map((c) => '<i style="flex:1;background:' + c + '"></i>').join('') + '</div><div style="display:flex;justify-content:space-between;font-size:12px;margin:0 -2px">' + s.edges.map((e) => '<span>' + ((root.__columnText && root.__columnText(field(), e)) || P.text(s, e)) + '</span>').join('') + '</div>';
     box.style.display = ''; if (box.__html !== html) box.innerHTML = box.__html = html;
   }
 

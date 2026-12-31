@@ -25,6 +25,7 @@
   const propOf = (l) => (l.type === 'fill' ? 'fill-color' : l.type === 'symbol' ? 'icon-color' : 'circle-color');
   const orig = new Map(), painted = new Map(), OVER = ['feature-state', 'access_override'], isOver = (e) => Array.isArray(e) && e[0] === 'coalesce' && JSON.stringify(e[1]) === JSON.stringify(OVER);
   let shownAs = MAIN;
+  const STOPS0 = STOPS.slice(); window.addEventListener('palettechange', () => { STOPS.splice(0, 9, ...(ColorCols.ramp('los', 9) || STOPS0)); version++; clear(); colourBy(); paint(); });   // the colour map chosen in the panel (colorcols.js)
   function estimate(o) {   // the layer's own colours, over the baked score read through the curve of the scoring on show
     if (diff()) return ['coalesce', ['feature-state', 'access_override'], change(0)];
     const U = window.__uSample || {}, same = U.exactName; if (same) return JSON.parse(o.split('"' + LOS + '"').join('"' + (CFG.columns[same] || LOS) + '"'));
@@ -35,7 +36,7 @@
     for (const l of drawnLayers(m)) {
       const p = propOf(l), cur = m.getPaintProperty(l.id, p); if (!cur) continue;
       if (!orig.has(l.id)) { if (!isOver(cur) || JSON.stringify(cur).indexOf('"' + LOS + '"') < 0) continue; orig.set(l.id, JSON.stringify(cur)); }
-      const o = orig.get(l.id), next = custom() ? estimate(o) : JSON.parse(o.split('"' + LOS + '"').join('"' + column() + '"'));
+      const o = window.ColorCols ? ColorCols.recolour(orig.get(l.id)) : orig.get(l.id), next = custom() ? estimate(o) : JSON.parse(o.split('"' + LOS + '"').join('"' + column() + '"'));
       if (JSON.stringify(next) !== JSON.stringify(cur)) m.setPaintProperty(l.id, p, next);
     }
   }

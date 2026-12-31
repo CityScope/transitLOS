@@ -305,7 +305,7 @@
     // bare "0" for a real, non-zero result.
     push('impact', fmtNum(lastCompute.impact, Math.abs(lastCompute.impact) < 100 ? 1 : 0));
     var ipm = lastCompute.impact_per_musd;
-    push('impact/$M', ipm == null ? '-' : fmtNum(ipm, 1));
+    push('impact/' + (window.__money ? __money.sign : '$') + 'M', ipm == null ? '-' : fmtNum(window.__money ? ipm / __money.convert(1, 'USD') : ipm, 1));
     var e = impactEmoji(ipm);
     if (e.emoji) parts.push('<span class="emoji">' + e.emoji + '</span>');
     rest.innerHTML = parts.join('');

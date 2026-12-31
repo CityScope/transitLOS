@@ -19,7 +19,7 @@ ${P} #statsTabRow{display:flex !important;flex-wrap:nowrap !important;gap:0 !imp
 ${P} #statsTabRow::-webkit-scrollbar{display:none}
 ${P} #statsTabRow .statsTabBtn{flex:0 0 auto !important;border:0 !important;border-radius:0 !important;background:none !important;box-shadow:none !important;color:inherit !important;opacity:.7;font-size:13px !important;font-weight:500 !important;padding:8px 9px 9px !important;white-space:nowrap !important;position:relative;cursor:pointer}
 ${P} #statsTabRow .statsTabBtn:hover{opacity:1}${P} #statsTabRow .statsTabBtn.active{color:#1f5fa8 !important;opacity:1;font-weight:650 !important}${P} #statsTabRow .statsTabBtn.active::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:#2b6cb0}
-${P} .su-f>label,${P} label.su-f{font-size:11px !important;color:inherit}${P} .su-f .__csel-wrap{margin-top:1px}
+${P} .su-f>label,${P} label.su-f{font-size:12px !important;color:inherit}${P} .su-f .__csel-wrap{margin-top:1px}
 ${P}.su-closed div.compareWithWrap.su-more:not([style*=none]),${P}.su-closed .su-more,${P}.su-closed .su-row0{display:none !important}${P} div.compareWithWrap:not([style*=none]){display:flex !important}${P} .su-pair{display:flex;gap:8px;align-items:flex-end}${P} .su-pair>*{flex:1 1 0;min-width:0;margin:0 !important}${P} .statsTabPanel>div:has(>.su-f),${P} .statsTabPanel>div:has(>label.su-f){gap:6px !important;margin-bottom:5px !important}
 ${P} .__csel-btn{min-height:28px !important;border:1px solid ${C}.45) !important;border-radius:8px !important;font-size:12.5px !important;padding:5px 24px 4px 9px !important;box-sizing:border-box;line-height:1.3;background-color:transparent}
 ${P} .__csel-btn:hover{border-color:${C}.8) !important}

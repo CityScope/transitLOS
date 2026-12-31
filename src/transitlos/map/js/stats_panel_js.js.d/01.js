@@ -387,7 +387,7 @@ function renderDistribution() {
   // Another column than the level of service: eleven bins of equal width between its 2nd and 98th percentile of the people (the ends take what lies beyond).
   var binOf = __accessBin, binLabels = __binLabels;
   if (byField !== 'level_of_service') {
-    var __bins = __quantileBins(score, pop, 11); binOf = __bins.binOf; binLabels = __bins.labels;
+    var __bins = __quantileBins(score, pop, 11, byField); binOf = __bins.binOf; binLabels = __bins.labels;
   }
   var mainLabel = __fieldLabel(mainField);
 

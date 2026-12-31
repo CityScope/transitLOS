@@ -4,6 +4,7 @@
   // "Rank by": 'score' (the transit score, weight + mean / median), 'transit' (published transit share) or 'col:<i>' (any share / count column
   // of ranking_cols/columns.json; counts summed over the area, the rest population-weighted means of its cells), fetched per level on demand
   window.addEventListener('scoremoney', function() { if (window.__money && __money.mode !== money) { money = __money.mode; try { render(); } catch (e) {} } });
+  window.addEventListener('currencychange', function() { try { render(); } catch (e) {} });
   var lvSeen = null, scen = '', rankBy = 'score', per = 'capita', perOwn = false, invFor = 'goal', money = 'real', sortUp = false, COLS = null, colCache = {};
 //__FM__ranking#0
   var SN = {}, TOP = null, topTried = false;
@@ -82,7 +83,7 @@
   function netText() {   // the value of the network of the area on show and per 1,000 residents, in the money chosen in the ranking
     var n = window.__scopeNet, mf = (DATA && DATA.money) || (TOP && TOP.money);
     if (!n || !(n.cap > 0) || !mf) return '';
-    var k = money === 'income' ? mf.income : 1e6 * mf[money], f = function(v) { return '<b>' + (money === 'income' ? '' : '$') + fmtBig(v) + '</b>'; };
+    var k = money === 'income' ? mf.income : 1e6 * mf[money], f = function(v) { return '<b>' + (money === 'income' ? fmtBig(v) : window.__money ? __money.amount(v, 'USD') : '$' + fmtBig(v)) + '</b>'; };
     return ' &nbsp;|&nbsp; network ' + f(n.cap * k) + (n.people > 0 ? ' &middot; ' + f(n.cap * k / n.people) + ' per person' : '');
   }
   window.__scopeNetText = netText;
@@ -113,8 +114,8 @@
   var shareName = function(k, t) { return window.__shareName ? window.__shareName(k) : t; };
   function headOf(byTransit, hasPred) {   // the headings of the rows below: the ranked value, the published and the predicted transit share, the rank
     var c = function(w, t, tip) { return '<span style="flex:none;width:' + w + 'px;text-align:right;" title="' + tip + '">' + t + '</span>'; };
-    return '<div class="rkHeadRow" style="display:flex;gap:6px;align-items:baseline;font:10px sans-serif;color:#777;padding:0 6px 2px;white-space:nowrap;"><span style="flex:1 1 auto;"></span>' + c(44, byTransit ? 'Observed' : rankBy === 'score' ? 'Level' : rankBy === 'pred' ? 'Predicted' : '', '') +
-      (scnOn() && hasPred ? c(52, 'Base', 'Transit share predicted by the level of service') + c(82, 'Scenario', 'Transit share (predicted)') : (byTransit ? '' : c(52, 'Observed', 'Transit share (published)')) + (hasPred && rankBy !== 'pred' ? c(52, 'Predicted', 'Transit share predicted by the level of service') : '')) + c(34, 'Rank', 'Rank without filters') + '</div>';
+    return '<div class="rkHeadRow" style="display:flex;gap:6px;align-items:baseline;font:12px sans-serif;color:#777;padding:0 6px 2px;white-space:nowrap;"><span style="flex:1 1 auto;"></span>' + c(44, byTransit ? 'Observed' : rankBy === 'score' ? 'Level' : rankBy === 'pred' ? 'Predicted' : '', '') +
+      (scnOn() && hasPred ? c(56, 'Base', 'Transit share predicted by the level of service') + c(82, 'Scenario', 'Transit share (predicted)') : (byTransit ? '' : c(56, 'Observed', 'Transit share (published)')) + (hasPred && rankBy !== 'pred' ? c(56, 'Predicted', 'Transit share predicted by the level of service') : '')) + c(34, 'Rank', 'Rank without filters') + '</div>';
   }
   function render() {
     var el = document.getElementById('statsTab_ranking'); if (!el) return;
@@ -149,16 +150,16 @@
       if (rankBy.indexOf('col:') === 0 && colAvail.indexOf(+rankBy.slice(4)) < 0) rankBy = 'score';
       var colI = rankBy.indexOf('col:') === 0 ? +rankBy.slice(4) : -1, colName = colI >= 0 ? COLS.columns[colI] : null;
       var colLabels = (COLS && window.__fieldLabelsFor) ? window.__fieldLabelsFor(colAvail.map(function(i) { return COLS.columns[i]; })) : {};
-      var colLabel = function(i) { var c = COLS.columns[i]; return (COLS.labels && COLS.labels[i]) || colLabels[c] || c; };
+      var colLabel = function(i) { var c = COLS.columns[i]; return (COLS.labels && COLS.labels[i]) || colLabels[c] || (c.charAt(0).toUpperCase() + c.slice(1)).replace(/_/g, ' '); };
       var walkI = colAvail.filter(function(i) { return COLS.columns[i] === 'walk_share'; })[0]; if (walkI === undefined) walkI = -1;
       var byOpts = '<option value="score"' + (rankBy === 'score' ? ' selected' : '') + '>Level of service</option>' +
         (hasTransit ? '<option value="transit"' + (rankBy === 'transit' ? ' selected' : '') + '>' + esc(shareName('transit_share', 'Observed transit share')) + '</option>' : '') +
         (hasPred ? '<option value="pred"' + (rankBy === 'pred' ? ' selected' : '') + '>' + esc(shareName('pred_share', 'Predicted transit share')) + '</option>' : '') +
-        (walkI >= 0 ? '<option value="col:' + walkI + '"' + (rankBy === 'col:' + walkI ? ' selected' : '') + '>' + esc(colLabel(walkI)) + '</option>' : '') +
+        (walkI >= 0 ? '<option value="col:' + walkI + '" data-col="walk_share"' + (rankBy === 'col:' + walkI ? ' selected' : '') + '>' + esc(colLabel(walkI)) + '</option>' : '') +
         (hasOffer ? '<option value="offer"' + (rankBy === 'offer' ? ' selected' : '') + '>Offer (veh-km per day)</option>' : '') +
         (hasInv ? '<option value="invest"' + (rankBy === 'invest' ? ' selected' : '') + '>' + (hasScnCost ? 'Costs' : 'Investment needed') + '</option>' : '') +
         ((colAvail = colAvail.filter(function(i) { return !(hasPred && COLS.columns[i] === 'predicted_transit_share') && i !== walkI; })).length ? '<optgroup label="Census and other columns">' + colAvail.slice().sort(function(a, b) { return colLabel(a).localeCompare(colLabel(b)); }).map(function(i) {
-          return '<option value="col:' + i + '"' + (rankBy === 'col:' + i ? ' selected' : '') + '>' + esc(colLabel(i)) + '</option>'; }).join('') + '</optgroup>' : '');
+          return '<option value="col:' + i + '" data-col="' + esc(COLS.columns[i]) + '"' + (rankBy === 'col:' + i ? ' selected' : '') + '>' + esc(colLabel(i)) + '</option>'; }).join('') + '</optgroup>' : '');
       var hwv = window.__goals ? window.__goals.headway() : NaN, hasShare = (DATA.levels[level] || []).some(function(r) { return r.sts; });   // the headway factor the scenarios are set to; places with a fitted share link
       var hasUser = (DATA.levels[level] || []).some(function(r) { return r.custom; });   // a place has `custom` only when the user's own scenario (lines drawn or deleted) was saved with edits
       if (invFor === 'share' && !hasShare) invFor = 'goal';
@@ -170,20 +171,20 @@
       var lvlOpts = ['metro', 'core', 'state', 'cbsa', 'official', 'municipality', 'congressional', 'legislative', 'county', 'place', 'school', 'voting', 'district', 'tract', 'section'].filter(function(k) { return L[k] && (DATA.levels[k] || []).length && !(inState && k === 'state'); }).map(function(k) { return '<option value="' + k + '"' + (k === level ? ' selected' : '') + '>' + L[k] + '</option>'; }).join('');
       var wOpts = DATA.weights.map(function(c) { return '<option value="' + c + '"' + (c === weight ? ' selected' : '') + '>' + (c === 'population' ? 'Population' : c === 'population+workplaces' ? 'Population + workplaces' : c === 'unweighted' ? 'Unweighted (every cell equal)' : esc(c)) + '</option>'; }).join('');
       h += '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end;">' +
-        '<label style="flex:2;font:11px sans-serif;">Level<select id="rkLevel" style="width:100%;">' + lvlOpts + '</select></label>' +
-        '<label style="flex:2;font:11px sans-serif;">Rank by<select id="rkBy" style="width:100%;">' + byOpts + '</select></label>' +
+        '<label style="flex:2;font:12px sans-serif;">Level<select id="rkLevel" style="width:100%;">' + lvlOpts + '</select></label>' +
+        '<label style="flex:2;font:12px sans-serif;">Rank by<select id="rkBy" style="width:100%;">' + byOpts + '</select></label>' +
         '<button type="button" id="rkDir" data-up="' + (sortUp ? 1 : 0) + '" title="' + (sortUp ? 'Lowest first' : 'Highest first') + '" aria-label="' + (sortUp ? 'Lowest first' : 'Highest first') + '" style="flex:none;width:34px;align-self:flex-end;height:32px;padding:0;font:15px sans-serif;line-height:1;border:1px solid rgba(110,125,145,.45);background:transparent;color:inherit;border-radius:6px;cursor:pointer;">' + (sortUp ? '\u2191' : '\u2193') + '</button></div>' +
-        '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end;"><label style="flex:1.5;font:11px sans-serif;">Weight column<select id="rkWeight" style="width:100%;">' + wOpts + '</select></label>' +
-        '<label style="flex:1;font:11px sans-serif;">Aggregate<select id="rkMethod" style="width:100%;"><option value="mean"' + (method === 'mean' ? ' selected' : '') + '>Mean</option><option value="median"' + (method === 'median' ? ' selected' : '') + '>Median</option></select></label>' +
-        '<label style="flex:1.3;font:11px sans-serif;">Per<select id="rkPer" style="width:100%;"><option value="total"' + (per === 'total' ? ' selected' : '') + '>Total</option><option value="pop"' + (per === 'pop' ? ' selected' : '') + '>1k population</option><option value="capita"' + (per === 'capita' ? ' selected' : '') + '>Per capita (1 person)</option>' +
+        '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end;"><label style="flex:1.5;font:12px sans-serif;">Weight column<select id="rkWeight" style="width:100%;">' + wOpts + '</select></label>' +
+        '<label style="flex:1;font:12px sans-serif;">Aggregate<select id="rkMethod" style="width:100%;"><option value="mean"' + (method === 'mean' ? ' selected' : '') + '>Mean</option><option value="median"' + (method === 'median' ? ' selected' : '') + '>Median</option></select></label>' +
+        '<label style="flex:1.3;font:12px sans-serif;">Per<select id="rkPer" style="width:100%;"><option value="total"' + (per === 'total' ? ' selected' : '') + '>Total</option><option value="pop"' + (per === 'pop' ? ' selected' : '') + '>1k population</option><option value="capita"' + (per === 'capita' ? ' selected' : '') + '>Per capita (1 person)</option>' +
         '<option value="workplaces"' + (per === 'workplaces' ? ' selected' : '') + '>1k workplaces</option><option value="popworkplaces"' + (per === 'popworkplaces' ? ' selected' : '') + '>1k residents + workplaces</option>' + ((hasTransit || hasPred) ? '<option value="user"' + (per === 'user' ? ' selected' : '') + '>Per transit user</option>' : '') + '</select></label></div>' +
-        ((rankBy === 'invest' || colName === 'network_value_musd') && !(scen && window.__rkScenario) ? '<div style="display:flex;gap:6px;margin-bottom:6px;">' + (rankBy === 'invest' ? '<label style="flex:2;font:11px sans-serif;">Investment for<select id="rkInvFor" style="width:100%;">' + invOpts + '</select></label>' : '') +
-          '<label style="flex:1.3;font:11px sans-serif;">Money<select id="rkMoney" style="width:100%;"><option value="real"' + (money === 'real' ? ' selected' : '') + '>Real</option><option value="price"' + (money === 'price' ? ' selected' : '') + '>Price adjusted</option>' + ((DATA.money && DATA.money.income) || (DATA.levels[level] || []).some(function(r) { return r.mf; }) ? '<option value="income"' + (money === 'income' ? ' selected' : '') + '>Income adjusted</option>' : '') + '</select></label></div>' : '') +
+        ((rankBy === 'invest' || colName === 'network_value_musd') && !(scen && window.__rkScenario) ? '<div style="display:flex;gap:6px;margin-bottom:6px;">' + (rankBy === 'invest' ? '<label style="flex:2;font:12px sans-serif;">Investment for<select id="rkInvFor" style="width:100%;">' + invOpts + '</select></label>' : '') +
+          '<label style="flex:1.3;font:12px sans-serif;">Money<select id="rkMoney" style="width:100%;"><option value="real"' + (money === 'real' ? ' selected' : '') + '>Real</option><option value="price"' + (money === 'price' ? ' selected' : '') + '>Price adjusted</option>' + ((DATA.money && DATA.money.income) || (DATA.levels[level] || []).some(function(r) { return r.mf; }) ? '<option value="income"' + (money === 'income' ? ' selected' : '') + '>Income adjusted</option>' : '') + '</select></label></div>' : '') +
         (CFG.places ? '' : '<div id="rkPopRange" style="margin-bottom:6px;"></div>');
       var SCN = [['dial', 'Headway \u00d7' + (window.__goals && window.__goals.headway ? +window.__goals.headway().toFixed(3) : 0.5)], ['goal', 'Level of service goal'], ['share', 'Transit share goal']].filter(function(g) { return (DATA.levels[level] || []).some(function(r) { return r['g_' + g[0] + '_dlos'] != null; }); });   // the scenarios every row carries the change of (g_<scenario>_dlos / _dsh)
       if (window.__rkScenario && SCN.length > 1) SCN.push(['all', 'All scenarios']);
       if (!SCN.some(function(g) { return g[0] === scen; })) scen = '';
-      if (SCN.length) h += '<label style="display:block;font:11px sans-serif;margin-bottom:6px;">Scenario<select id="rkScen" style="width:100%;"><option value=""' + (scen ? '' : ' selected') + '>Base</option>' + SCN.map(function(g) { return '<option value="' + g[0] + '"' + (scen === g[0] ? ' selected' : '') + '>' + g[1] + '</option>'; }).join('') + '</select></label>';
+      if (SCN.length) h += '<label style="display:block;font:12px sans-serif;margin-bottom:6px;">Scenario<select id="rkScen" style="width:100%;"><option value=""' + (scen ? '' : ' selected') + '>Base</option>' + SCN.map(function(g) { return '<option value="' + g[0] + '"' + (scen === g[0] ? ' selected' : '') + '>' + g[1] + '</option>'; }).join('') + '</select></label>';
       try { if (window.__rkControlsHTML) h += window.__rkControlsHTML(level) || ''; } catch (e) {}   // controls a page adds under the selectors ( maps: which scenarios to compare)
       var rows = (DATA.levels[level] || []).slice();
       var colArr = colI >= 0 ? colValues(level, colI) : null;
@@ -259,18 +260,21 @@
         key = '__sv';
       }
       var pct = isC ? COLS.pct[colI] : 0, cRel = isC ? COLS.relative[colI] : true;
+      var usd = function(v) { return money === 'income' ? fmtBig(v) : window.__money ? __money.amount(v, 'USD') : '$' + fmtBig(v); };
       var fmtCol = function(v) {
+        var own = window.__columnText ? window.__columnText(colName, v) : null;
+        if (own != null) return own;
         if (pct === 100) return v.toFixed(1) + '%';
         if (pct === 1) return (100 * v).toFixed(1) + '%';
         var a = Math.abs(v);
         return a >= 1e6 ? +(v / 1e6).toPrecision(3) + 'M' : a >= 1e4 ? +(v / 1e3).toPrecision(3) + 'k' : a >= 100 ? String(/year/i.test(colName) && a > 1500 && a < 2200 ? Math.round(v) : +v.toPrecision(3)) : !cRel ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
       };
-      var sc = function(r) { return (isT || isP) ? (isT && r.transit_share_commute ? '~' : '') + (100 * r[key]).toFixed(1) + '%' : isV ? (money === 'income' ? '' : '$') + fmtBig(r[key]) : isC ? fmtCol(r[key]) : isO ? fmtBig(r[key]) : isI ? ((r[key] > 0 ? '+' : '') + (money === 'income' ? fmtBig(r[key]) : '$' + fmtBig(r[key]))) : r[key].toFixed(1); };
-      var colW = window.__rkHead ? 'min-width:40px' : 'width:52px', isPred = !window.__rkHead && isP;
+      var sc = function(r) { return (isT || isP) ? (isT && r.transit_share_commute ? '~' : '') + (100 * r[key]).toFixed(1) + '%' : isV ? usd(r[key]) : isC ? fmtCol(r[key]) : isO ? fmtBig(r[key]) : isI ? ((r[key] > 0 ? '+' : '') + usd(r[key])) : r[key].toFixed(1); };
+      var colW = window.__rkHead ? 'min-width:56px' : 'width:56px', isPred = !window.__rkHead && isP;
       var tsCol = function(r) {
         var one = function(v, color, tip, about) { return '<span style="flex:none;' + colW + ';text-align:right;color:' + color + ';" title="' + tip + '">' + (v != null ? (about ? '~' : '') + (100 * v).toFixed(1) + '%' : '\u2013') + '</span>'; };
         if (scnOn() && hasPred) { var p0 = r.__pred0, p1 = r.pred_share, d = p0 != null && p1 != null ? 100 * (p1 - p0) : null;
-          return one(p0, '#2b6cb0', 'Transit share predicted by the level of service') + '<span style="flex:none;width:82px;text-align:right;color:#8a5a00;">' + (p1 != null ? (100 * p1).toFixed(1) + '%' : '\u2013') + (d != null ? ' <span style="color:' + (d > 0.05 ? '#1a7f45' : d < -0.05 ? '#b3261e' : '#888') + '">(' + (d >= 0.05 ? '+' : '') + d.toFixed(1) + ')</span>' : '') + '</span>'; }
+          return one(p0, '#2b6cb0', 'Transit share predicted by the level of service') + '<span style="flex:none;width:82px;text-align:right;color:#8a5a00;">' + (p1 != null ? (100 * p1).toFixed(1) + '%' : '\u2013') + (d != null ? ' <span style="color:' + (d > 0.05 ? '#0072b2' : d < -0.05 ? '#d55e00' : '#888') + '">(' + (d >= 0.05 ? '+' : '') + d.toFixed(1) + ')</span>' : '') + '</span>'; }
         return (isT ? '' : one(r.transit_share, '#2b6cb0', r.transit_share_commute ? 'Estimated from the commuting share' : 'Transit share (published)', r.transit_share_commute)) + (hasPred && !isPred ? one(r.pred_share, '#8a5a00', 'Transit share predicted by the level of service') : '');
       };
 //__FM__ranking#3
@@ -304,7 +308,7 @@
       var nAll = rows.filter(function(r) { return r[key] != null; }).length;
       var RH = 30, hl = -1;
       h += '<div style="position:relative;display:' + (CFG.places ? 'none' : 'flex') + ';gap:4px;align-items:center;margin-bottom:6px;"><input id="rkSearch" type="search" autocomplete="off" placeholder="Place or rank..." style="flex:1;min-width:0;box-sizing:border-box;padding:4px 6px;font:12px sans-serif;">' +
-        '<button id="rkTop" title="Top" style="width:22px;height:22px;flex:none;padding:0;font:10px sans-serif;line-height:1;border:1px solid #ccc;background:#f5f6f8;color:#666;border-radius:3px;cursor:pointer;">&#10514;</button><button id="rkBot" title="Bottom" style="width:22px;height:22px;flex:none;padding:0;font:10px sans-serif;line-height:1;border:1px solid #ccc;background:#f5f6f8;color:#666;border-radius:3px;cursor:pointer;">&#10515;</button>' +
+        '<button id="rkTop" title="Top" style="width:22px;height:22px;flex:none;padding:0;font:12px sans-serif;line-height:1;border:1px solid #ccc;background:#f5f6f8;color:#666;border-radius:3px;cursor:pointer;">&#10514;</button><button id="rkBot" title="Bottom" style="width:22px;height:22px;flex:none;padding:0;font:12px sans-serif;line-height:1;border:1px solid #ccc;background:#f5f6f8;color:#666;border-radius:3px;cursor:pointer;">&#10515;</button>' +
         '<div id="rkSug" style="display:none;position:absolute;left:0;right:50px;top:100%;z-index:5;background:#fff;border:1px solid #bbb;max-height:200px;overflow-y:auto;font:12px sans-serif;"></div></div>';
       try { h += window.__rkHead ? window.__rkHead(level) || '' : headOf(isT, hasPred); } catch (e) {}   // the column headings
       h += '<div id="rkList" style="position:relative;overflow-y:auto;flex:1 1 auto;min-height:160px;border:1px solid #e3e6ea;"><div id="rkSpacer" style="position:relative;height:' + (inScope.length * RH) + 'px;"></div></div>';

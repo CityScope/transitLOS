@@ -30,7 +30,7 @@ PRESENTATION_JS = r"""
     '#statsPanel.ctlHidden select,#statsPanel.ctlHidden .compareWithWrap,#statsPanel.ctlHidden label:has(> select),#statsPanel.ctlHidden #statsAreaBtnRow,#statsPanel.ctlHidden #distScenarioWrap,' +
     '#statsPanel.ctlHidden #potScenarioWrap,#statsPanel.ctlHidden #corScenarioWrap,#statsPanel.ctlHidden #distAreaWrap,#statsPanel.ctlHidden #potAreaWrap,#statsPanel.ctlHidden #corAreaWrap,' +
     '#statsPanel.ctlHidden [id$=ComparePopover],#statsPanel.ctlHidden #extCensusRow,#statsPanel.ctlHidden #distAggSelect,#statsPanel.ctlHidden .__csel-wrap,#statsPanel.ctlHidden label:has(.__csel-wrap){display:none!important}' +
-    '#statsCtlToggle{position:absolute;top:4px;right:34px;z-index:6;border:1px solid #ccc;background:#f4f4f4;border-radius:3px;font:11px sans-serif;padding:1px 6px;cursor:pointer}' +
+    '#statsCtlToggle{position:absolute;top:4px;right:34px;z-index:6;border:1px solid #ccc;background:#f4f4f4;border-radius:3px;font:12px sans-serif;padding:1px 6px;cursor:pointer}' +
     '.presBtn{display:block;border:0;border-top:1px solid #ddd;border-radius:0;background:transparent;width:29px;height:29px;margin:0;padding:0;font-size:15px;line-height:29px;text-align:center;cursor:pointer}' +
     '.presBtn.on{background:#dbe8ff}';
   document.head.appendChild(st);

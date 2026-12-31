@@ -15,7 +15,7 @@
     if (vM == null) return '–';
     const f = r.mf || {}, pl = f.real != null ? f.real / 1e6 : 1, m = MM(), ppp = isReal ? vM / pl : vM;   // million USD at PPP
     const x = m === 'income' ? (f.income == null ? null : ppp * f.income) : m === 'real' ? ppp * pl * 1e6 : ppp * 1e6;
-    return x == null ? '–' : (m === 'income' ? '' : '$') + compact(x);
+    return x == null ? '–' : (m === 'income' ? compact(x) : window.__money ? __money.amount(x, 'USD') : '$' + compact(x));
   };
   function offerVal(r) {
     const v = r[KEY[st.off]]; if (v == null) return null;
@@ -29,7 +29,7 @@
   window.addEventListener('scoremoney', () => { if (window.__renderActiveTab) window.__renderActiveTab(); });
   if (!window.NATION_CFG) {   // a page of a country keeps the columns and controls of the shared tab
   window.__rkControlsHTML = function (level) {
-    const lb = 'style="flex:1;font:11px sans-serif;min-width:80px"', opt = (v, t, s) => '<option value="' + v + '"' + (s ? ' selected' : '') + '>' + t + '</option>';
+    const lb = 'style="flex:1;font:12px sans-serif;min-width:80px"', opt = (v, t, s) => '<option value="' + v + '"' + (s ? ' selected' : '') + '>' + t + '</option>';
     return '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end">' +
       '<label ' + lb + '>Offer<select id="rkOffer" style="width:100%">' + Object.keys(OFF).map((k) => opt(k, OFF[k], st.off === k)).join('') + '</select></label>' +
       '<label ' + lb + '>Offer per<select id="rkOfferPer" style="width:100%">' + Object.keys(PER).map((k) => opt(k, PER[k], st.per === k)).join('') + '</select></label>' +
@@ -43,7 +43,7 @@
   };
   window.__rkHead = function (level) {
     const byTransit = window.__rkLast && window.__rkLast.rankBy === 'transit';   // the same columns as the rows (see tsCol in the shared tab)
-    return '<div style="display:flex;gap:6px;align-items:baseline;font:9px sans-serif;color:#777;padding:0 6px 2px;white-space:nowrap"><span style="flex:1 1 auto"></span>' + cell(40, 'Level', 'Level of service') + (byTransit ? '' : cell(40, (window.__modeSplit ? __modeSplit.icon : 'Share'), 'Transit share (published)')) + (rows(level).some((r) => r.pred_share != null) ? cell(40, 'Predicted', 'Transit share predicted by the level of service') : '') +
+    return '<div style="display:flex;gap:6px;align-items:baseline;font:11.5px sans-serif;color:#777;padding:0 6px 2px;white-space:nowrap"><span style="flex:1 1 auto"></span>' + cell(40, 'Level', 'Level of service') + (byTransit ? '' : cell(56, (window.__modeSplit ? __modeSplit.icon : 'Share'), 'Transit share (published)')) + (rows(level).some((r) => r.pred_share != null) ? cell(56, 'Predicted', 'Transit share predicted by the level of service') : '') +
       cell(62, offerHead(), OFF[st.off] + ' · ' + PER[st.per]) + cell(30, 'Rank', 'Rank without filters') + '</div>';
   };
   window.__rkRowCols = function (r) {

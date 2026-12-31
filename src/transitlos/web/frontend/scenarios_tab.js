@@ -5,7 +5,7 @@
   const st = { scen: 'all', show: 'los' };
   let panel = null;
   const opt = (v, t, s) => '<option value="' + v + '"' + (s ? ' selected' : '') + '>' + t + '</option>';
-  const sel = (id, t, os, v) => '<label style="flex:1;min-width:110px;font:11px sans-serif">' + t + '<select id="' + id + '" style="width:100%">' + os.map((o) => opt(o[0], o[1], o[0] === v)).join('') + '</select></label>';
+  const sel = (id, t, os, v) => '<label style="flex:1;min-width:110px;font:12px sans-serif">' + t + '<select id="' + id + '" style="width:100%">' + os.map((o) => opt(o[0], o[1], o[0] === v)).join('') + '</select></label>';
   function draw() {
     const now = window.__rkScope, lv = document.getElementById('rkLevel');
     if (!panel || !now || !lv) return;

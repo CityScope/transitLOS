@@ -79,3 +79,15 @@ def test_search_takes_the_best_line_step_by_step(seed):
     np.testing.assert_allclose(factor, slow, rtol=1e-9)
     np.testing.assert_allclose(s, net.cells(net.values(slow)), atol=1e-6)
     assert steps == count > 0
+
+
+def test_the_scale_multiplies_what_a_stop_is_worth():
+    from transitlos.access.core import ptlos_array
+
+    rng = np.random.default_rng(3)
+    d, m, h, v = rng.uniform(0, 900, 200), rng.integers(0, 3, 200), rng.uniform(3, 90, 200), rng.uniform(6, 50, 200)
+    q = P.with_(scale=1.3, cap=False, stop_top=1.0)
+    want = sp.ptlos(d, m, h, v, q)
+    np.testing.assert_allclose(ptlos_array(d, m, h, v, q), want, rtol=1e-3)
+    low = want < 0.4
+    np.testing.assert_allclose(want[low], 1.3 * sp.ptlos(d, m, h, v, P.with_(cap=False))[low], rtol=1e-6)

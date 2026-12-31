@@ -30,19 +30,21 @@ if TYPE_CHECKING:
     from typing import Sequence
     from typing import Union
 
-V_UNIT, V_TOP = 30.0, 150.0         # km/h: a speed score of 1, the fastest that counts (transitlos.fit.national)
+V_UNIT, V_TOP = 30.0, 150.0         # km/h: a speed score of 1 in the fits, the fastest that counts (transitlos.fit.national)
+V_ONE = 27.5                        # km/h: a speed score of 1 on the map
 H_MIN, WALK_FLAT = 3.0, 114.8       # minutes, metres
 H_MAX, WALK_MAX = 240.0, 2500.0     # services beyond these count nothing
 AREA8 = 0.7373                      # km2 of a res-8 cell
 MODES = {"bus": 0, "tram": 1, "rail": 2}
 SAME_STATION_M = 10.0               # stations this close are one place: a stop shows the best of them
+SAME_ID_M = 150.0                   # rows of one stop_id this close are one stop
 ORIGIN_GAP = 20                     # empty rows left between far apart islands in the hexagon grid
 
 
-def speed_unit(c: dict) -> float:
-    """The speed (km/h) at which the speed curve is 1. ``scale`` of the curves sets what a level of service of 100 stands for (``TOP`` of :mod:`transitlos.fit.national`); only speed may score more than 1,
-    so its curve takes all of it: a power curve times a factor is the same curve, 1 at another speed."""
-    return round(float(V_UNIT * float(c.get("scale", 1.0)) ** (-1 / max(float(c["speed"]), 1e-6))), 4)
+def factor(c: dict) -> float:
+    """What mode x headway x speed x walk is multiplied by on the map: ``scale`` of the curves, which sets what a level of service of 100 stands for (``TOP`` of :mod:`transitlos.fit.national`), for a speed
+    score that is 1 at :data:`V_ONE`."""
+    return round(float(c.get("scale", 1.0)) * (V_ONE / V_UNIT) ** float(c["speed"]), 5)
 
 
 def mode_values(c: dict) -> tuple:
@@ -59,14 +61,14 @@ def top(c: dict) -> Optional[float]:
 def specs(fit: dict) -> dict:
     """The curves as the few parameters the map's Custom score offers (``transitlos.scoring.curve_specs``)."""
     c = fit["curves"]
-    return {"walk": {**c["walk"], "max": WALK_MAX}, "headway": {**c["headway"], "max": H_MAX}, "speed": {"kind": "power", "ref": speed_unit(c), "b": round(float(c["speed"]), 4), "top": V_TOP, "hi": V_TOP}}
+    return {"walk": {**c["walk"], "max": WALK_MAX}, "headway": {**c["headway"], "max": H_MAX}, "speed": {"kind": "power", "ref": V_ONE, "b": round(float(c["speed"]), 4), "top": V_TOP, "hi": V_TOP}}
 
 
 def band(fit: dict) -> dict:
     """What the map draws around the curves: the range of those that explain the shares about as well (``band`` of :func:`transitlos.fit.evidence.estimate`)."""
-    b, one = fit["band"], speed_unit(fit["curves"])
+    b = fit["band"]
     x, ends = np.linspace(0, V_TOP, 31), b["speed"][1:]
-    y = [np.maximum(x, sp.V_LOW) / one for _ in ends]
+    y = [np.maximum(x, sp.V_LOW) / V_ONE for _ in ends]
     y = np.sort([v ** e for v, e in zip(y, ends)], axis=0)
     modes = [[round(v, 3) for v in (e, (1 + e) / 2, 1.0)] for e in b["bus"][1:]]
     return {"headway": b["headway"], "walk": b["walk"], "speed": [x.tolist(), *y.round(3).tolist()], "mode": modes}
@@ -76,7 +78,7 @@ def params(fit: dict) -> sp.ScoreParams:
     """The curves as the shared scoring parameters: what is above a level of service of 100 ends there."""
     s, C = specs(fit), sp.Curve.from_function
     curve = lambda name, x: curve_specs.values(name, s[name], x)   # noqa: E731
-    return sp.ScoreParams(mrc=mode_values(fit["curves"]), walk_speed=1.3, plateau_m=0.0, t0_base=(10.0, 10.0, 10.0), k=0.0, p_shape=1.0, agg="product", cap=False, stop_top=top(fit["curves"]),
+    return sp.ScoreParams(mrc=mode_values(fit["curves"]), walk_speed=1.3, plateau_m=0.0, t0_base=(10.0, 10.0, 10.0), k=0.0, p_shape=1.0, agg="product", cap=False, stop_top=top(fit["curves"]), scale=factor(fit["curves"]),
                           headway_curve=C(lambda h: curve("headway", h), 1.0, 1440.0, 512, "log"), speed_curve=C(lambda v: curve("speed", v), 0.0, V_TOP, 641),
                           walk_curve=C(lambda u: curve("walk", u * curve_specs.METRES_PER_U), 0.0, 6.0, 1201))
 
@@ -155,7 +157,7 @@ def around(m: dict, moved: np.ndarray, own: np.ndarray, near: np.ndarray) -> tup
     their strengths, ``own``: its people's mean level of service, ``near``: that of the disk around it."""
     c, d = m["moved_line"]
     both = own + m["near"] * near
-    return m["near"] * near, np.clip(moved - c - d * both, -4, 4), np.maximum(1 + m["level"] + m["tilt"] * (both - m["m"]), 0)
+    return m["near"] * near, share_link.limited(moved - c - d * both, both, m["m"]), np.maximum(1 + m["level"] + m["tilt"] * (both - m["m"]), 0)
 
 
 def score_cells(spec: CountrySpec, fit: dict, cells: Union[str, Path]) -> dict:
@@ -216,6 +218,23 @@ def station_service(spec: CountrySpec, t: pl.DataFrame, mode: np.ndarray, p: sp.
     return h, v, station
 
 
+def same_stops(ids: Sequence, lat: np.ndarray, lon: np.ndarray) -> list:
+    """Rows that are one stop listed by several feeds: the same ``stop_id`` within ``SAME_ID_M`` of the first; returns the groups of two or more."""
+    from geohierarchy.sphere import sphere_xyz
+
+    xyz, by = sphere_xyz(lat, lon), {}
+    for r, i in enumerate(ids):
+        by.setdefault(i, []).append(r)
+    out = []
+    for rows in by.values():
+        while len(rows) > 1:
+            near = np.linalg.norm(xyz[rows] - xyz[rows[0]], axis=1) <= SAME_ID_M
+            if near.sum() > 1:
+                out.append([r for r, n in zip(rows, near) if n])
+            rows = [r for r, n in zip(rows, near) if not n]
+    return out
+
+
 def score_stops(spec: CountrySpec, fit: dict) -> None:
     """Writes ``results/stops_fit.parquet`` of every unit: the score of its stops."""
     p = params(fit)
@@ -224,14 +243,21 @@ def score_stops(spec: CountrySpec, fit: dict) -> None:
     lines = dict(pl.read_parquet(f).iter_rows()) if f.is_file() else {}
     own = total = 0
     for f in sorted((Path(spec.root) / spec.units_folder).glob("*/results/stops_by_id.parquet")):
-        t = pl.read_parquet(f, columns=["stop_id", "stop_lat", "stop_lon", "scoring_mode", "headway_minutes", "avg_speed_kmh", "route_info"])
-        mode = t["scoring_mode"].cast(pl.String).replace_strict(MODES, default=0, return_dtype=pl.Int64).to_numpy()
+        t = pl.read_parquet(f, columns=["stop_id", "stop_lat", "stop_lon", "scoring_mode", "mode_category", "headway_minutes", "avg_speed_kmh", "route_info"])
+        mode = t.select(pl.coalesce(pl.col("scoring_mode").cast(pl.String), pl.col("mode_category").cast(pl.String))).to_series().replace_strict(MODES, default=0, return_dtype=pl.Int64).to_numpy().copy()
         sh, sv, station = station_service(spec, t, mode, p)
         own, total = own + int(np.isfinite(sh).sum()), total + len(t)
         h = np.where(np.isfinite(sh), sh, t["headway_minutes"].cast(pl.Float64).to_numpy())
         v = np.where(np.isfinite(sv), sv, t["avg_speed_kmh"].cast(pl.Float64).to_numpy())
+        info = t["route_info"].to_list()
+        score = np.where(np.isfinite(h), sp.stop_score(mode, np.nan_to_num(h, nan=999.0), np.clip(np.nan_to_num(v, nan=5.0), lo[mode], hi[mode]), p), -1.0)
+        for rows in same_stops(t["stop_id"].to_list(), t["stop_lat"].to_numpy(), t["stop_lon"].to_numpy()):   # one stop: the service of its best row, the lines of all
+            best = rows[int(np.argmax(score[rows]))]
+            joined = ";".join(dict.fromkeys(x for r in rows for x in (info[r] or "").split(";") if x)) or None
+            for r in rows:
+                h[r], v[r], station[r], mode[r], info[r] = h[best], v[best], station[best], mode[best], joined
         hh, vv = np.nan_to_num(h, nan=999.0), np.clip(np.nan_to_num(v, nan=5.0), lo[mode], hi[mode])
-        pl.DataFrame({"stop_id": t["stop_id"], "score_station": station, "route_info": pl.Series(counted_lines(t["route_info"], station, lines), dtype=pl.String), "headway_minutes": h, "avg_speed_kmh": v, "mrc_score": sp.mrc(mode, p), "frequency_score": sp.headway_score(hh, p),
+        pl.DataFrame({"stop_id": t["stop_id"], "score_station": station, "route_info": pl.Series(counted_lines(info, station, lines), dtype=pl.String), "headway_minutes": h, "avg_speed_kmh": v, "mrc_score": sp.mrc(mode, p), "frequency_score": sp.headway_score(hh, p),
                       "speed_score": sp.speed_score(vv, p), "stop_score": sp.stop_score(mode, hh, vv, p)}).write_parquet(f.with_name("stops_fit.parquet"))
     print(f"stops: {total}, with their station's service {own / total:.1%}")
 

@@ -364,7 +364,7 @@
       var inner = slice.map(function(it) { return routeBadgeHtml(it.label, it.mode, 9, it.color, it.text); }).join('');
       var pager = '';
       if (pages > 1) {
-        pager = '<span style="display:inline-block;white-space:nowrap;font:600 9px sans-serif;color:#333;">' +
+        pager = '<span style="display:inline-block;white-space:nowrap;font:600 11.5px sans-serif;color:#333;">' +
           '<span class="stop-route-pg" data-dir="-1" style="cursor:pointer;padding:0 3px;">&#9664;</span>' +
           (page + 1) + '/' + pages +
           '<span class="stop-route-pg" data-dir="1" style="cursor:pointer;padding:0 3px;">&#9654;</span></span>';
@@ -530,7 +530,7 @@
       var MODE_COL = {rail: '#006400', tram: '#b38f00', bus: '#8b0000'};
       function modeChip(m, on) {
         var c = MODE_COL[m] || '#555';
-        return '<span style="display:inline-block;margin:0 4px 2px 0;padding:0 6px;border-radius:9px;font-size:10.5px;line-height:16px;' +
+        return '<span style="display:inline-block;margin:0 4px 2px 0;padding:0 6px;border-radius:9px;font-size:12px;line-height:16px;' +
           (on ? 'background:' + c + ';color:#fff;font-weight:700;' : 'background:#fff;color:' + c + ';border:1px solid ' + c + ';') + '"' +
           (on ? ' title="mode used for the stop score"' : '') + '>' + m + (on ? ' ✓' : '') + '</span>';
       }
@@ -540,7 +540,7 @@
         return out.sort(function(a, b) { return (a.kept === false) - (b.kept === false) || MODES.indexOf(a.mode) - MODES.indexOf(b.mode); });   // the ones that give the stop its score first, then rail, tram, bus
       }
       function box(hh) { return '<div style="max-height:96px;overflow-y:auto;padding-right:4px;">' + hh + '</div>'; }
-      function sec(title) { return '<tr><td colspan="2" style="padding:7px 0 2px;font-weight:700;color:#2b3a4a;font-size:11px;text-transform:uppercase;letter-spacing:.03em;border-top:1px solid #e6e9ee;">' + title + '</td></tr>'; }
+      function sec(title) { return '<tr><td colspan="2" style="padding:7px 0 2px;font-weight:700;color:#2b3a4a;font-size:12px;text-transform:uppercase;letter-spacing:.03em;border-top:1px solid #e6e9ee;">' + title + '</td></tr>'; }
       var own = uniqRoutes(parseRouteInfo(p.route_info, p.stop_routes || p.route || '', p.mode).filter(function(r) { return modeVisible(r.mode); }));
       var siblings = stationSiblings(p.parent_station);
       if (!siblings.length) siblings = [p];
@@ -574,15 +574,16 @@
         rows += row('scored as', modeChip(tier, true) + (p.mrc_score != null ? ' <span style="color:#888;">mode score ' + fmt2(p.mrc_score) + '</span>' : ''), false);
         if (p.headway_minutes != null) rows += row('headway', fmt2(p.headway_minutes) + ' min' + (p.frequency_score != null ? ' <span style="color:#888;">score ' + fmt2(p.frequency_score) + '</span>' : ''), false);
         if (p.avg_speed_kmh != null) rows += row('speed', fmt2(p.avg_speed_kmh) + ' km/h' + (p.speed_score != null ? ' <span style="color:#888;">score ' + fmt2(p.speed_score) + '</span>' : ''), false);
-        rows += '<tr><td style="font-weight:700;padding:5px 8px 0 0;">score</td><td style="padding-top:5px;"><span style="display:inline-block;padding:1px 8px;border-radius:4px;font-weight:800;color:#fff;background:' + blueFor(t) + ';">' + fmt2(p.stop_score) + '</span></td></tr>';
+        rows += '<tr><td style="font-weight:700;padding:5px 8px 0 0;">score</td><td style="padding-top:5px;"><span style="display:inline-block;min-width:26px;height:26px;line-height:26px;text-align:center;border-radius:13px;outline:1.5px solid rgba(110,125,145,.7);outline-offset:1px;margin:2px;font-weight:800;color:#fff;background:' + blueFor(t) + ';">' + fmt2(p.stop_score) + '</span></td></tr>';
       } else {
         rows += '<tr><td colspan="2" style="color:#8a6d00;padding:3px 0;">not scored: no departures of this stop on the analysis day (or it lies outside the scored area)</td></tr>';
       }
       var html = '<div style="font:12px/1.35 system-ui,-apple-system,Segoe UI,sans-serif;max-width:340px;color:#1d2733;">' +
-        '<div style="display:flex;align-items:center;gap:6px;margin:0 18px 6px 0;"><span style="width:10px;height:10px;border-radius:50%;flex:none;background:' + (MODE_COL[p.mode] || '#555') + ';"></span>' +
+        '<div class="h" style="display:flex;align-items:center;gap:6px;margin:0 18px 6px 0;"><span style="width:10px;height:10px;border-radius:50%;flex:none;background:' + (MODE_COL[p.mode] || '#555') + ';"></span>' +
         '<span style="font-weight:700;font-size:13.5px;">' + prettyName(p.stop_name || 'Stop') + '</span></div>' +
         '<table style="border-collapse:collapse;width:100%;">' + rows + '</table></div>';
       stopPopup.setLngLat(e.lngLat).setHTML(html).addTo(map);
+      var kit = window.FancyMaps && window.FancyMaps.popup && window.FancyMaps.popup.kit; if (kit) kit.draggable(stopPopup);
     }
     map.on('click', '__stops_mode_icon', __openStopPopup);
     var __refresh0 = window.__refreshStopsData;

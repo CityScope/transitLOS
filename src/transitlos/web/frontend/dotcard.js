@@ -10,8 +10,8 @@
     const s = (window.SCORE_CFG || {}).scoring; return s ? s.replace(/scoring\.json.*$/, 'places.json') : null;
   };
   const load = (url) => files[url] || (files[url] = fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null));
-  window.__placeText = async function (lon, lat) {
-    const url = urlOf(), F = url && await load(url); if (!F) return '';
+  window.__placeText = async function (lon, lat, of) {   // of: the places.json of another place
+    const url = of || urlOf(), F = url && await load(url); if (!F) return '';
     const c = Math.cos(lat * Math.PI / 180); let best = -1, bd = 25;   // the nearest place, up to 5 km away
     for (let i = 0; i < F.lon.length; i++) { const x = (F.lon[i] - lon) * c * KM, y = (F.lat[i] - lat) * KM, d = x * x + y * y; if (d < bd) { bd = d; best = i; } }
     const parts = best < 0 ? [] : [...new Set([F.name[best], F.town[best] >= 0 ? F.towns[F.town[best]] : ''])].filter(Boolean); let text = parts.join(', ');
@@ -55,7 +55,7 @@
     const hide = () => { kept = false; shown = null; turn++; tip.style.display = 'none'; tip.style.pointerEvents = 'none'; ring.setAttribute('visibility', 'hidden'); };
     const at = (ev) => { const r = svg.getBoundingClientRect(), k = W / r.width; return near((ev.clientX - r.left) * k, (ev.clientY - r.top) * k); };
     function show(q, keep) {
-      const key = q.x + ' ' + q.y + ' ' + q.text; if (!keep && key === shown) return; shown = key; const me = ++turn, k = W / svg.getBoundingClientRect().width;
+      const key = q.x + ' ' + q.y + ' ' + q.text; if (!keep && key === shown) return; shown = key; const me = ++turn, k = W / svg.getBoundingClientRect().width * (svg.currentCSSZoom || 1);   // units per CSS pixel of the box
       ring.setAttribute('cx', q.x); ring.setAttribute('cy', q.y); ring.setAttribute('stroke', q.color); ring.setAttribute('visibility', 'visible');
       tip.textContent = ''; const a = document.createElement('div'), w = document.createElement('div'); a.textContent = q.text; w.style.opacity = '.85'; tip.append(a, w); let where = '';
       const place = () => { const left = q.x > W / 2, y = q.y / k, h = tip.offsetHeight; tip.style.left = left ? '' : q.x / k + 10 + 'px'; tip.style.right = left ? (W - q.x) / k + 10 + 'px' : ''; tip.style.top = Math.max(0, y - h - 4) + 'px'; };

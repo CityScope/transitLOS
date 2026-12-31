@@ -32,9 +32,9 @@
   function around(D, model, change) {
     const M = D.models[model], s0 = D['score_' + model], moved = D['moved_' + model], n = D.n, own = new Float64Array(n), ps = new Float64Array(n), add = new Float64Array(n), odds = new Float64Array(n), times = new Float64Array(n);
     for (let i = 0; i < n; i++) { own[i] = Math.max(0, s0[i] + (change ? change[i] : 0)); ps[i] = D.pop[i] * own[i]; }
-    const near = disk(D, ps, M.disk), people = D.people[M.disk], [c, d] = M.moved_line;
+    const near = disk(D, ps, M.disk), people = D.people[M.disk], [c, d] = M.moved_line, [UP, DOWN, FULL] = D.limits || [4, 4, 0];
     for (let i = 0; i < n; i++) {
-      add[i] = M.near * near[i] / Math.max(people[i], 1e-6); const both = own[i] + add[i]; odds[i] = Math.exp(Math.max(-4, Math.min(4, moved[i] - c - d * both))); times[i] = Math.max(0, 1 + M.level + M.tilt * (both - M.m));
+      add[i] = M.near * near[i] / Math.max(people[i], 1e-6); const both = own[i] + add[i]; odds[i] = Math.exp(Math.max(-DOWN, Math.min(UP * (FULL ? Math.min(1, both / (FULL * M.m)) : 1), moved[i] - c - d * both))); times[i] = Math.max(0, 1 + M.level + M.tilt * (both - M.m));
     }
     return { M, add, odds, times };
   }

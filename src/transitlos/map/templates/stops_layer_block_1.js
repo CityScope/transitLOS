@@ -64,7 +64,7 @@ window.__stopsData = __PY_0__;
     // Text is always black (#000) regardless of the passed-in `color` -- the
     // white pill background is meant to guarantee legibility against any
     // basemap, and tinted (light-colored) text defeated that on light tints.
-    return '<div style="font-size:9px;line-height:11px;font-weight:700;color:#000;' +
+    return '<div style="font-size:11.5px;line-height:11px;font-weight:700;color:#000;' +
       'background:rgba(255,255,255,0.9);border-radius:7px;padding:0 4px;display:inline-block;' +
       'margin-top:1px;">' + text + '</div>';
   }
@@ -292,7 +292,7 @@ window.__stopsData = __PY_0__;
 
   function nameLabelHtml(r) {
     return '<div style="position:absolute;left:15px;top:-7px;white-space:nowrap;' +
-      'font:600 11px sans-serif;color:#1a1a1a;background:rgba(255,255,255,0.85);' +
+      'font:600 12px sans-serif;color:#1a1a1a;background:rgba(255,255,255,0.85);' +
       'padding:0 3px;border-radius:3px;pointer-events:none;">' + prettyName(r.stop_name || '') + '</div>';
   }
 
@@ -307,7 +307,7 @@ window.__stopsData = __PY_0__;
     var inner = slice.map(function(n) { return routeBadgeHtml(n, r.mode, 9); }).join('');
     var pager = '';
     if (pages > 1) {
-      pager = '<span style="display:inline-block;white-space:nowrap;font:600 9px sans-serif;color:#333;">' +
+      pager = '<span style="display:inline-block;white-space:nowrap;font:600 11.5px sans-serif;color:#333;">' +
         '<span class="stop-route-pg" data-dir="-1" style="cursor:pointer;padding:0 3px;">&#9664;</span>' +
         (page + 1) + '/' + pages +
         '<span class="stop-route-pg" data-dir="1" style="cursor:pointer;padding:0 3px;">&#9654;</span></span>';

@@ -4,7 +4,7 @@ The "Investment needed" column of the Ranking tab measures how far each place is
 
 ## The classes
 
-A cell takes the class of the 1 km cell of the **degree of urbanization** (GHS-SMOD R2023A, `pygeofeatures.urbanization`, the UN method endorsed by the UN Statistical Commission in 2020 and applied by Eurostat, the OECD and the World Bank) that its centre lies in. The cell's code is in the column `urbanization_smod`.
+A cell takes the class of the 1 km cell of the **degree of urbanization** (GHS-SMOD R2023A, `pycensus.land.urbanization`, the UN method endorsed by the UN Statistical Commission in 2020 and applied by Eurostat, the OECD and the World Bank) that its centre lies in. The cell's code is in the column `urbanization_smod`.
 
 | Class | SMOD code | Default level-of-service goal | Default transit share goal |
 |---|---:|---:|---:|

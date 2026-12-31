@@ -1,6 +1,6 @@
 """Level-of-service goals by degree of urbanization: the default of every study, which a study can replace.
 
-A place is sorted into five classes by the degree of urbanization (``pygeofeatures.urbanization``, GHS-SMOD 1 km) of the cell: urban centre, dense urban cluster, semi-dense urban
+A place is sorted into five classes by the degree of urbanization (``pycensus.land.urbanization``, GHS-SMOD 1 km) of the cell: urban centre, dense urban cluster, semi-dense urban
 cluster, suburban or peri-urban, rural cluster. Cells of low density and very low density rural (and water) have no goal: they count nothing toward the goals and the
 "Investment needed" column of the Place rank tab. The limits and their sources are in ``docs/guide/urban-classes.md``.
 
@@ -85,7 +85,7 @@ def classify(smod: Sequence) -> np.ndarray:
     """Class (0 to 4, lowest first) of each cell from its GHSL SMOD code; ``NO_GOAL`` for the cells without a goal.
 
     Args:
-        smod: The SMOD code of each cell (``pygeofeatures.urbanization.sample_smod``).
+        smod: The SMOD code of each cell (``pycensus.land.urbanization.sample_smod``).
 
     Returns:
         A uint8 array with the class of each cell.

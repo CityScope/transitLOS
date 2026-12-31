@@ -406,7 +406,7 @@ def field_unit_suffix(col: str) -> str:
         return " (workplaces/km²)"
     if "density" in name:
         return " (pop/km²)"
-    if any(marker in name for marker in ("share", "rate", "pct", "percent", "ratio")):
+    if re.search(r"(?<![a-z])(shares?|rates?|pct|percent(age)?|ratio)(?![a-z])", name):   # whole words: "immigration" holds "ratio"
         return " (%)"
     if "kmh" in name or "km_h" in name:
         return " (km/h)"

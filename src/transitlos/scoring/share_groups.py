@@ -16,8 +16,8 @@ if TYPE_CHECKING:
     from typing import Optional
 
 #: the settlement types of the Degree of Urbanisation (GHSL SMOD code: name, colour), largest first
-SETTLEMENTS = {30: ("Urban centre", "#c2255c"), 23: ("Dense town", "#e07b00"), 22: ("Semi-dense town", "#b8860b"), 21: ("Suburban", "#1a9850"), 13: ("Village", "#0fa3b1"), 12: ("Dispersed rural", "#2a6fdb"),
-               11: ("Mostly uninhabited", "#7b4fc9")}
+SETTLEMENTS = {30: ("Urban centre", "#a50026"), 23: ("Dense town", "#dd3d2d"), 22: ("Semi-dense town", "#f67e4b"), 21: ("Suburban", "#d9a520"), 13: ("Village", "#6ea6cd"), 12: ("Dispersed rural", "#4a7bb7"),
+               11: ("Mostly uninhabited", "#364b9a")}
 SMOD = "urbanization_smod"
 DENSITY, LIMITS = "population_per_km2_buffer_1km", (1500, 5000, 10000)       # people per km2 within 1 km
 DENSITY_NAMES = ("Under 1,500 people/km²", "1,500 to 5,000", "5,000 to 10,000", "Over 10,000")
@@ -67,7 +67,7 @@ THIRDS = {
     "local_turnout": ("Local election: turnout", ("elec_municipal_turnout_rate",)),
 }
 THIRD_NAMES = ("Lowest third", "Middle third", "Highest third")
-RAMP3, RAMP4 = ("#2a6fdb", "#b8860b", "#c2255c"), ("#2a6fdb", "#1a9850", "#e07b00", "#c2255c")
+RAMP3, RAMP4 = ("#364b9a", "#d9a520", "#a50026"), ("#364b9a", "#6ea6cd", "#f67e4b", "#a50026")
 COLUMNS = (SMOD, DENSITY, *dict.fromkeys(c for _, cols in THIRDS.values() for c in cols))
 KNOWN = 0.5         # part of an area's people a census value must cover
 PART = 0.1          # part of the areas a factor must be known in, to be offered

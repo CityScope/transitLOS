@@ -256,7 +256,7 @@
       }
       m.on('zoom', applyLevel); m.on('moveend', schedule); m.on('sourcedata', (e) => { if (e.sourceId === 'buildings' && e.isSourceLoaded) schedule(); });
       const btn = document.createElement('button'); btn.id = 'score3dButton'; btn.type = 'button'; btn.textContent = '3D'; btn.title = '3D view';
-      btn.style.cssText = 'display:block;border:0;border-top:1px solid #ddd;border-radius:0;background:transparent;color:#222;cursor:pointer;font:700 11px sans-serif;width:29px;height:29px;padding:0;margin:0;';
+      btn.style.cssText = 'display:block;border:0;border-top:1px solid #ddd;border-radius:0;background:transparent;color:#222;cursor:pointer;font:700 12px sans-serif;width:29px;height:29px;padding:0;margin:0;';
       btn.onclick = () => set3d(!on3d);
       // in the group of the zoom buttons and the compass, above the dark-mode button
       const place = () => {

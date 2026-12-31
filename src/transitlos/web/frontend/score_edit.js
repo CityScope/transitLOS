@@ -383,7 +383,7 @@
     if (!text) { if (hovTip !== null) { tip.style.display = 'none'; hovTip = null; } return; }
     if (text !== hovTip) { tip.innerHTML = text; tip.style.display = 'block'; hovTip = text; }
     const r = map.getContainer().getBoundingClientRect(), hr = tip.parentNode.getBoundingClientRect();
-    tip.style.left = (r.left - hr.left + e.point.x + 14) + 'px'; tip.style.top = (r.top - hr.top + e.point.y + 10) + 'px';
+    const z = tip.currentCSSZoom || 1; tip.style.left = (r.left - hr.left + e.point.x + 14) / z + 'px'; tip.style.top = (r.top - hr.top + e.point.y + 10) / z + 'px';
   }
   /* a point of the line being drawn: dragged with the mouse or a finger to another place; a tap on it turns a stop into a bend and back */
   function draftAt(point) {
@@ -509,7 +509,7 @@
     E.newRoutes.forEach((nr, k) => { if (!nr.gone) rows.push('<div data-go="r' + (E.routes.length + k) + '"><span>' + badge(E.routes.length + k) + '</span><button class="fe-i" data-n="' + (E.routes.length + k) + '" title="Delete line">' + UI.ICON.bin + '</button></div>'); });
     E.stDel.forEach((s) => rows.push('<div data-go="s' + s + '"><span><s>' + esc(E.nameOf(s) || 'Stop') + '</s></span><button class="fe-i" data-s="' + s + '" title="Restore stop">' + UI.ICON.again + '</button></div>'));
     if (tool === 'select') {
-      if (rows.length) h += UI.seg([['score', 'Score'], ['diff', 'Change']], api.colour() === 'diff' ? 'diff' : 'score', 'data-colour') + (api.colour() === 'diff' ? '<div style="margin:0 0 8px"><div style="height:8px;border-radius:2px;background:linear-gradient(to right,#b2182b,#ef8a62,#fddbc7,#f7f7f7,#d1e5f0,#67a9cf,#2166ac)"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>−30</span><span>0</span><span>+30</span></div></div>' : '') + '<div class="fe-list">' + rows.join('') + '</div>';
+      if (rows.length) h += UI.seg([['score', 'Score'], ['diff', 'Change']], api.colour() === 'diff' ? 'diff' : 'score', 'data-colour') + (api.colour() === 'diff' ? '<div style="margin:0 0 8px"><div style="height:8px;border-radius:2px;background:linear-gradient(to right,#b2182b,#ef8a62,#fddbc7,#f7f7f7,#d1e5f0,#67a9cf,#2166ac)"></div><div style="display:flex;justify-content:space-between;font-size:12px"><span>−30</span><span>0</span><span>+30</span></div></div>' : '') + '<div class="fe-list">' + rows.join('') + '</div>';
       if (window.__scoreCosts) h += window.__scoreCosts.html(E);
       if (rows.length) h += '<div class="fe-row"><button data-a="reset">' + UI.ICON.bin + '<span>Delete all</span></button>' + (window.__scoreScenarios ? '<button data-a="save" class="fe-main">Save scenario</button>' : '') + '</div>';
     }

@@ -10,7 +10,7 @@
     let lab = ref.previousElementSibling; while (lab && !/circle size by/i.test(lab.textContent || '')) lab = lab.previousElementSibling;   // the heading of the Circle size by control
     const host = ref.parentNode, row = document.createElement('div');
     row.id = 'colorByRow'; row.style.cssText = 'margin-bottom:6px';
-    row.innerHTML = '<' + (lab ? lab.tagName.toLowerCase() : 'label') + (lab && lab.className ? ' class="' + lab.className + '"' : '') + (lab && lab.getAttribute('style') ? ' style="' + lab.getAttribute('style') + '"' : '') + '>Color by</' + (lab ? lab.tagName.toLowerCase() : 'label') + '><select id="colorBySelect" style="width:100%"' + (cs.className ? ' class="' + cs.className + '"' : '') + '></select><div id="colorByLegend" style="display:none;margin-top:3px"><div style="height:8px;border-radius:2px;background:linear-gradient(90deg,#f7fbff,#9ecae1,#084594);border:1px solid #ccc"></div><div style="display:flex;justify-content:space-between;font-size:10px;color:#555"><span id="colorByMin"></span><span id="colorByMax"></span></div></div>';
+    row.innerHTML = '<' + (lab ? lab.tagName.toLowerCase() : 'label') + (lab && lab.className ? ' class="' + lab.className + '"' : '') + (lab && lab.getAttribute('style') ? ' style="' + lab.getAttribute('style') + '"' : '') + '>Color by</' + (lab ? lab.tagName.toLowerCase() : 'label') + '><select id="colorBySelect" style="width:100%"' + (cs.className ? ' class="' + cs.className + '"' : '') + '></select><div id="colorByLegend" style="display:none;margin-top:3px"><div style="height:8px;border-radius:2px;background:linear-gradient(90deg,#f7fbff,#9ecae1,#084594);border:1px solid #ccc"></div><div style="display:flex;justify-content:space-between;font-size:12px;color:#555"><span id="colorByMin"></span><span id="colorByMax"></span></div></div>';
     let at = lab || ref; while (at.previousSibling && (at.previousSibling.nodeType === 3 || at.previousSibling.tagName === 'BR')) at = at.previousSibling;   // the heading may be plain text
     host.insertBefore(row, at);
     const sel = row.querySelector('select');
@@ -50,7 +50,7 @@
       return sp || [d ? fx(d[0]) : '', d ? fx(d[1]) : '', grad(R().SEQ)];
     };
     const scale = (f, own) => { const e = ends(f); own.style.display = '';
-      if (!own.querySelector('#colorByMin')) own.innerHTML = '<div style="height:8px;border-radius:2px;border:1px solid #ccc"></div><div style="display:flex;justify-content:space-between;font-size:10px"><span id="colorByMin"></span><span id="colorByMax"></span></div>';   // colorcols.js writes its bins here
+      if (!own.querySelector('#colorByMin')) own.innerHTML = '<div style="height:8px;border-radius:2px;border:1px solid #ccc"></div><div style="display:flex;justify-content:space-between;font-size:12px"><span id="colorByMin"></span><span id="colorByMax"></span></div>';   // colorcols.js writes its bins here
       own.firstChild.style.background = e[2]; document.getElementById('colorByMin').textContent = e[0]; document.getElementById('colorByMax').textContent = e[1]; };
     const legend = () => {
       if (window.__colorCols && window.__colorCols.is(window.__colorBy)) return;   // colorcols.js draws the bins of a column
@@ -64,6 +64,7 @@
       B.bar.setAttribute('style', orig.bar.replace(/background:[^;]*(;|$)/, '') + ';background:' + e[2]);
       B.lab.innerHTML = '<span style="flex:1;text-align:left;">' + e[0] + '</span><span style="flex:1;text-align:right;">' + e[1] + '</span>';
     };
+    window.addEventListener('palettechange', () => setTimeout(legend, 0));
     sel.addEventListener('change', () => { window.__colorBy = sel.value; legend(); window.dispatchEvent(new Event('colorbychange')); });
     ['scoringchange', 'scorelivescn'].forEach((ev) => window.addEventListener(ev, () => { const before = window.__colorBy; fill(); if (before !== window.__colorBy) window.dispatchEvent(new Event('colorbychange')); legend(); }));
     return true;

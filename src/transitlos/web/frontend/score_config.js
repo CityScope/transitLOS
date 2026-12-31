@@ -170,8 +170,8 @@
     const leg = series.map((q) => '<span style="display:inline-flex;align-items:center;gap:4px"><svg width="22" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="' + cols[q.name] + '" stroke-width="2"' + (dash[q.name] ? ' stroke-dasharray="' + dash[q.name] + '"' : '') + '/></svg>' + q.name + '</span>').join('');
     const pars = series.map((q) => '<div style="display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:2px"><b style="color:' + cols[q.name] + '">' + q.name + '</b>' + q.pars.filter(([, v]) => v !== null && (typeof v !== 'object' || Array.isArray(v))).map(([n, v]) => '<span><span style="color:#777">' + n + '</span> ' + fmt(v) + '</span>').join('') + '</div>').join('');
     const anyMap = series.some((q) => q.map);
-    el.innerHTML = '<div style="display:flex;gap:8px;margin-bottom:4px;font:11px sans-serif;align-items:flex-end"><label style="flex:1">Curve<select id="scoreFnSel" style="width:100%">' + opt('headway', 'Headway') + opt('mode', 'Mode') + opt('distance', 'Walk') + opt('speed', 'Speed') + (anyMap ? opt('share', 'Level of service → share') : '') + '</select></label></div>' + svg +
-      '<div style="font:11px sans-serif;display:flex;gap:12px;margin-top:2px">' + leg + '</div><div style="font:11px sans-serif;color:#444">' + pars + '</div>';
+    el.innerHTML = '<div style="display:flex;gap:8px;margin-bottom:4px;font:12px sans-serif;align-items:flex-end"><label style="flex:1">Curve<select id="scoreFnSel" style="width:100%">' + opt('headway', 'Headway') + opt('mode', 'Mode') + opt('distance', 'Walk') + opt('speed', 'Speed') + (anyMap ? opt('share', 'Level of service → share') : '') + '</select></label></div>' + svg +
+      '<div style="font:12px sans-serif;display:flex;gap:12px;margin-top:2px">' + leg + '</div><div style="font:12px sans-serif;color:#444">' + pars + '</div>';
     const fs = el.querySelector('#scoreFnSel'); if (fs) fs.addEventListener('change', (e) => { fnSt.what = e.target.value; window.__scoreCurves(el, series, fnSt); });
   };
 })();

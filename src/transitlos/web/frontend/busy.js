@@ -7,7 +7,7 @@
     const host = document.getElementById('top-center-bar'); if (!host) return false;
     if (!document.getElementById('scoreBusyStyle')) { const st = document.createElement('style'); st.id = 'scoreBusyStyle'; st.textContent = '@keyframes scoreBusy{0%{margin-left:-35%}100%{margin-left:100%}}'; document.head.appendChild(st); }
     line = document.createElement('div'); line.id = 'scoreBusyLine';
-    line.style.cssText = 'flex:0 0 100%;display:none;margin-top:2px;line-height:1;text-align:center;font:10px sans-serif;color:#556';
+    line.style.cssText = 'flex:0 0 100%;display:none;margin-top:2px;line-height:1;text-align:center;font:12px sans-serif;color:#556';
     txt = document.createElement('div'); txt.style.cssText = 'height:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
     const track = document.createElement('div'); track.style.cssText = 'height:5px;background:#e6ebf2;border-radius:3px;overflow:hidden;margin-top:2px';
     bar = document.createElement('div'); bar.style.cssText = 'height:5px;width:35%;background:#3366cc;border-radius:3px;animation:scoreBusy 1s linear infinite;transition:width .25s ease-out';

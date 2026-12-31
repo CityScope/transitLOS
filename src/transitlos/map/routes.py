@@ -42,6 +42,7 @@ import pandas as pd
 from shapely.geometry import LineString, MultiLineString
 from shapely.ops import unary_union
 
+from .shape_gaps import repaired
 from ..scoring.mrc import mode_category
 
 #: Fallback line color per mode when GTFS supplies no `route_color`
@@ -267,6 +268,15 @@ def _stop_derived_shape_ids(
     return synthetic
 
 
+def _is_bus(route_type: Any) -> bool:
+    """Whether a GTFS route type runs on roads (bus, coach, trolleybus)."""
+    try:
+        kind = int(route_type)
+    except (TypeError, ValueError):
+        return False
+    return kind in (3, 11) or 200 <= kind < 300 or 700 <= kind < 900
+
+
 def _collapse_branches(lines: list[LineString]) -> Optional[Union[LineString, MultiLineString]]:
     """Reduce a route's many trip shapes to one feature, keeping genuine branches.
 
@@ -386,7 +396,10 @@ def build_route_lines(
 
         for _, row in routes.iterrows():
             route_id = str(row["route_id"])
-            geom = _collapse_branches(by_route.get(route_id, []))
+            lines = by_route.get(route_id, [])
+            if route_id in real_shape_route_ids:
+                lines = repaired(lines, road=_is_bus(row.get("route_type")))
+            geom = _collapse_branches(lines)
             if geom is None:
                 continue
             short = row.get("route_short_name")

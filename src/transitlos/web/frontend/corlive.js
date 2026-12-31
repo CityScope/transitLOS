@@ -1,6 +1,7 @@
 /* The correlation tab for a scoring or scenario that has no precomputed result (a Custom score, a scenario, the map editor's edits): the same quantities as transitlos.stats.correlation
    (held-out gain of each census variable beyond a curve of density, its slope against density's, R2 of density alone and with the top five), computed here from the stats cells and the
    level of service on show. The held-out folds are whole spatial groups (H3 parents), the curves cubic splines at quantile knots, ridge least squares with population weights.
+   A country's provinces are each compared only with themselves (`province` of the table), as in the build.
    Variables whose value comes in part from coarse polygons are left out (the Python result reads them only where the source is detailed; the labels are not in the page).
    The local (geographically weighted) reading is not computed here: those columns show their one effect for the whole area. */
 (function () {
@@ -85,9 +86,18 @@
 
   /* inp: y, w, g (spatial block of each row), ld (log density), vars [{name, x (NaN where missing), cover, cover_ok, res_known}], eqField */
   async function core(inp, cancelled, report) {
-    const { y, w, g, ld } = inp, n = y.length, idx = Array.from({ length: n }, (_, a) => a);
+    const { w, g, pl } = inp, n = inp.y.length;
+    // each place (`pl`: its number for each row) is compared only with itself: its means are taken out of every column
+    const within = (m, p) => {
+      if (!pl) return m; const k = pl.reduce((a, b) => Math.max(a, b), 0) + 1, s = new Float64Array(k * p), t = new Float64Array(k), o = new Float64Array(m.length);
+      for (let a = 0; a < n; a++) { t[pl[a]] += w[a]; for (let c = 0; c < p; c++) s[pl[a] * p + c] += w[a] * m[a * p + c]; }
+      for (let a = 0; a < n; a++) for (let c = 0; c < p; c++) o[a * p + c] = m[a * p + c] - s[pl[a] * p + c] / t[pl[a]];
+      return o;
+    };
+    const curve = (x, k) => { const B = spline(x, k); return { m: within(B.m, B.p), p: B.p }; };
+    const y = within(inp.y, 1), ld = within(inp.ld, 1), idx = Array.from({ length: n }, (_, a) => a);
     const folds = makeFolds(idx, g);
-    const base = spline(ld, 6), r2b = heldout(base, y, w, folds, idx);
+    const base = curve(inp.ld, 6), r2b = heldout(base, y, w, folds, idx);
     // reference slope: points of level of service per standard deviation of log density (no controls)
     const wmean = (v) => { let s = 0, t = 0; for (let a = 0; a < n; a++) { s += w[a] * v[a]; t += w[a]; } return s / t; };
     const zscore = (v) => { const m = wmean(v); let s = 0, t = 0; for (let a = 0; a < n; a++) { s += w[a] * (v[a] - m) ** 2; t += w[a]; } const sdv = Math.sqrt(s / t) || 1, z = new Float64Array(n); for (let a = 0; a < n; a++) z[a] = (v[a] - m) / sdv; return z; };
@@ -103,17 +113,17 @@
       for (let a = 0; a < n; a++) { const t = x[a]; if (isFinite(t)) { fin++; sw += w[a]; sx += w[a] * t; } }
       if (fin / n < 0.7) continue;
       const mx = sx / sw; for (let a = 0; a < n; a++) if (!isFinite(x[a])) x[a] = mx;
-      const z = zscore(x); let ok = false; for (let a = 1; a < n; a++) if (z[a] !== z[0]) { ok = true; break; } if (!ok) continue;
-      const xs = spline(x, 4), gain = heldout(hcat(base, xs), y, w, folds, idx) - r2b;
-      const zr = fullFit(z), sl = slope(zr, yr);   // slope of the level of service on the standardised variable at the same density
-      out.push({ name: m.name, gain, slope: sl, influence: ref ? sl / ref : NaN, n, cover: m.cover, cover_ok: m.cover_ok, res_known: m.res_known });
+      const z = zscore(within(x, 1)); let ok = false; for (let a = 1; a < n; a++) if (z[a] !== z[0]) { ok = true; break; } if (!ok) continue;
+      const xs = curve(x, 4), gain = (heldout(hcat(base, xs), y, w, folds, idx) - r2b) / (m.gain_factor || 1);
+      const zr = fullFit(z), sl = slope(zr, yr) / (m.factor || 1);   // slope of the level of service on the standardised variable at the same density
+      out.push({ name: m.name, gain, slope: sl, influence: ref ? sl / ref : NaN, n, cover: m.cover, cover_ok: m.cover_ok, res_known: m.res_known, ...(m.factor ? { factor: m.factor, gain_factor: m.gain_factor } : {}) });
       cols.push([m.name, xs]);
       if (report) report((k + 1) / inp.vars.length);
       if (k % 4 === 3) await yieldNow();
     }
     if (!out.length) return null;
     out.sort((a, b) => b.gain - a.gain);
-    const top = out.slice(0, 5).map((r) => cols.find((c) => c[0] === r.name)[1]);
+    const top = out.filter((r) => !r.factor).slice(0, 5).map((r) => cols.find((c) => c[0] === r.name)[1]);
     const r2top = top.length ? Math.max(r2b, heldout(hcat(base, ...top), y, w, folds, idx)) : r2b;
     return { n, r2_density: r2b, r2_top: r2top, reference_slope: ref, variables: out };
   }
@@ -177,9 +187,10 @@
     for (const m of names) {
       const v = sd[m.name]; if (!v) continue;
       const x = new Float64Array(n); for (let a = 0; a < n; a++) { const t = v[rows[a]]; x[a] = t != null && isFinite(t) ? t : NaN; }
-      vars.push({ name: m.name, x, cover: m.cover, cover_ok: m.cover_ok, res_known: m.res_known });
+      vars.push({ name: m.name, x, cover: m.cover, cover_ok: m.cover_ok, res_known: m.res_known, factor: m.factor, gain_factor: m.gain_factor });
     }
-    const inp = { y, w, g, ld, vars };
+    const at = new Map(), of = sd.province, pl = of ? Int32Array.from(rows, (i) => { if (!at.has(of[i])) at.set(of[i], at.size); return at.get(of[i]); }) : null;
+    const inp = { y, w, g, ld, vars, pl };
     let r = await inWorker(inp, cancelled, onP);   // null: stopped by a newer request; undefined: no worker
     if (r === undefined) r = await lib.core(inp, cancelled, onP);
     if (!r) return null;

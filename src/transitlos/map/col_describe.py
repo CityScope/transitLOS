@@ -58,6 +58,13 @@ _KNOWN = {
     "population_share_20_64": "Percentage of residents aged 20 to 64.",
     "population_share_65_plus": "Percentage of residents aged 65 and over.",
     "ageMedian": "Median age of residents.",
+    "cars_per_capita": "Cars owned by households per resident.",
+    "cars_per_household_ratio": "Average number of cars per household.",
+    "black_share": "Percentage of residents who identify as Black alone.",
+    "white_share": "Percentage of residents who identify as White alone.",
+    "disabled_share": "Percentage of residents with a disability.",
+    "ethnoculturalMinority_share": "Percentage of residents who belong to an ethnocultural minority, as the country's census defines it.",
+    "acs_worker_rate": "Workers aged 16 and over as a percentage of all residents.",
     "sexRatio": "Number of men per 100 women.",
 }
 _ELEC = re.compile(r"^(?:(?P<scope>national|state|municipal)_)?(?P<year>\d{4})(?P<kind>[A-Za-z]*)_(?P<rest>.+)$")
@@ -217,8 +224,7 @@ def _derived_or_global(col: str, logical: str, source: str) -> Optional[str]:
     m = re.match(r"^(.+)_(share|rate)$", logical)
     if m and m.group(1) in _SHARE_OF:
         what, of = _SHARE_OF[m.group(1)]
-        return (f"{what[:1].upper() + what[1:]} as a percentage of {of}: recomputed from the two counts at every map level (so coarser cells are weighted by their "
-                f"population, not averaged).{src}")
+        return f"{what[:1].upper() + what[1:]} as a percentage of {of}."
     return None
 
 
@@ -260,8 +266,7 @@ def describe_column(col: str, label: str, source: str = "", logical: Optional[st
     last = _words(logical)[-1] if _words(logical) else ""
     if last in ("share", "rate") or low.endswith((" share", " rate")):
         core = re.sub(r"\s+(share|rate)$", "", low).strip()
-        return (f"Percentage of the relevant total (residents, households, dwellings or workers, as the source counts them) in the category “{core}”: "
-                f"the category's count divided by that total, recomputed at every map level from the two counts.{src}")
+        return f"Percentage in the category “{core}”, as published by the source."
     if last in ("mean", "median", "average", "avg") or low.startswith(("mean ", "median ", "average ")):
         return f"{base}, as published by the source for the area.{src}"
     if last in ("ratio", "index"):
@@ -270,7 +275,7 @@ def describe_column(col: str, label: str, source: str = "", logical: Optional[st
         return f"{base}, as published by the source for the area.{src}"
     if last == "density":
         return f"{base}: amount per square kilometre of the area.{src}"
-    return f"Number of {low} counted in the cell or area (a count: coarser map levels add up the finer cells).{src}"
+    return f"Number of {low} in the cell or area.{src}"
 
 
 def is_weak(description: str, label: str) -> bool:

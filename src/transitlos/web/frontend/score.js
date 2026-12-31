@@ -100,7 +100,7 @@
         r = p.agg_p === 0 ? Math.exp(w0 * Math.log(mr) + w1 * Math.log(sp) + w2 * Math.log(f))
                           : Math.pow(w0 * Math.pow(mr, p.agg_p) + w1 * Math.pow(sp, p.agg_p) + w2 * Math.pow(f, p.agg_p), 1 / p.agg_p);
       } else if (p.agg === 'product') {   // mode^wm * speed^ws * headway^wh
-        r = Math.pow(mr, p.w_mode) * Math.pow(sp, p.w_speed) * Math.pow(f, p.w_headway);
+        r = (p.scale || 1) * Math.pow(mr, p.w_mode) * Math.pow(sp, p.w_speed) * Math.pow(f, p.w_headway);
       } else {
         const core = S.wms === 0 ? 1 : Math.pow(Math.pow(mr, p.w_mode) * Math.pow(sp, p.w_speed), 1 / S.wms);
         r = core * Math.pow(f, p.w_headway);

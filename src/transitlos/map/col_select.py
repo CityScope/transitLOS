@@ -8,7 +8,7 @@ Build time (`column_select_script`): from the finest grid (`level_of_service` + 
     when they hold > 5% of the votes.
 Run time (`COLUMN_SELECT_JS`): `window.__colVisible(col)` (simplified unless the "Extended census" checkbox is on, plus the scope rule: at
 nation scope no state / municipal election parties and, outside the US, only the left / right proxies), used by the Census and Regression
-tabs and by the custom dropdowns (which are also ordered by relevance). `COLUMN_TYPE_JS` adds the type selector (Count, Share, Density ...). Pass `simplified_columns` to override the heuristic.
+tabs and by the custom dropdowns (which are also ordered by relevance). `COLUMN_TYPE_JS` names the topic of each column (Count, Share, Density ...), shown as tabs of its dropdown. Pass `simplified_columns` to override the heuristic.
 """
 from __future__ import annotations
 
@@ -487,7 +487,7 @@ COLUMN_SELECT_JS = r"""
     var tabs = host.querySelector('.statsTabBtn'); tabs = tabs && tabs.parentNode;
     if (!tabs || !S.simple) return;
     var lab = document.createElement('label');
-    lab.id = 'extCensusRow'; lab.style.cssText = 'display:block;margin:4px 0 2px;font:11px sans-serif;color:#555;cursor:pointer;';
+    lab.id = 'extCensusRow'; lab.style.cssText = 'display:block;margin:4px 0 2px;font:12px sans-serif;color:#555;cursor:pointer;';
     lab.innerHTML = '<input type="checkbox" id="extCensusCheck" style="vertical-align:middle;"> Extended census (all columns)';
     tabs.parentNode.insertBefore(lab, tabs.nextSibling);
     document.getElementById('extCensusCheck').addEventListener('change', function(e) {
@@ -500,7 +500,7 @@ COLUMN_SELECT_JS = r"""
     var row = document.getElementById('opacitySelect'); row = row && row.closest('div');
     if (!row || document.getElementById('extCensusLegendCheck') || !S.simple) return;
     var lab = document.createElement('label');
-    lab.style.cssText = 'display:block;font:11px sans-serif;color:#555;margin:2px 0;cursor:pointer;';
+    lab.style.cssText = 'display:block;font:12px sans-serif;color:#555;margin:2px 0;cursor:pointer;';
     lab.innerHTML = '<input type="checkbox" id="extCensusLegendCheck" class="extCensusSync" style="vertical-align:middle;"> Extended census';
     row.parentNode.insertBefore(lab, row.nextSibling);
     lab.querySelector('input').addEventListener('change', function(e) {
@@ -517,9 +517,8 @@ COLUMN_SELECT_JS = r"""
 
 COLUMN_TYPE_JS = r"""
 (function(root) {
-  // A first selector (Count, Share, Density ...) beside every list of census columns: it filters the list to one type.
-  var IDS = /^(colorBySelect|opacitySelect|circleFieldSelect|overlaySelect|distMainSelect|distOverlaySelect|distBySelect|corTargetSelect|regFieldSelect|placeRankWeightSelect|placeRankByVarSelect|placeRankPerSelect|rankColumnSelect)$/;
-  var VISIBLE = /^(circleFieldSelect|opacitySelect|distMainSelect|distOverlaySelect|regFieldSelect|placeRankWeightSelect)$/;   // lists the page also cuts by __colVisible
+  // Topics (Count, Share, Density ...) of every list of columns: the custom dropdown shows them as tabs over the list.
+  var IDS = /^(rkBy|colorBySelect|opacitySelect|circleFieldSelect|overlaySelect|distMainSelect|distOverlaySelect|distBySelect|corTargetSelect|regFieldSelect|placeRankWeightSelect|placeRankByVarSelect|placeRankPerSelect|rankColumnSelect)$/;
   var TYPES = [['area', 'Area'], ['count', 'Count'], ['share', 'Share'], ['density', 'Density'], ['capita', 'Per capita'], ['average', 'Average'], ['category', 'Category'], ['score', 'Score']];
   var T = root.ColTypes = {};
   T.column = function(value) { var m = /^c:([^|]+)/.exec(value); return m ? m[1] : value; };
@@ -535,77 +534,17 @@ COLUMN_TYPE_JS = r"""
     if (k === 'ratio' || k === 'numeric' || /(^|_)(mean|median|avg)(_|$)|Mean|Median|gini|income|_per_|[Hh]eight|[Yy]ear|ratio|index|cagr|size/.test(c)) return 'average';
     return 'count';
   };
-  /* the variable a column measures, whatever its type: malePopulation = male_share, population = population_density */
-  T.key = function(value) {
-    return T.column(value).replace(/_per_(km2|sqkm)/, '').replace(/_(density|share|rate|pct|per_capita|total|mean|median)$/, '')
-      .replace(/(Population|Adherents|PerCapita|Mean|Median)$/, '').replace(/_/g, '').toLowerCase();
-  };
-  /** The value of `type` for the variable of `value`, or null. */
-  T.twin = function(values, value, type, kinds) {
-    var same = values.filter(function(v) { return T.type(v, kinds) === type && T.key(v) === T.key(value); });
-    var src = T.column(value).split('_')[0];
-    return same.filter(function(v) { return T.column(v).split('_')[0] === src; })[0] || same[0] || null;
-  };
   if (!root.document) return;
   var kinds = function() { return (root.COLUMN_CFG || {}).kinds || {}; };
-  var allowed = function(sel, v) { return !VISIBLE.test(sel.id) || !root.__colVisible || v === sel.value || root.__colVisible(v, sel.id); };
-  var values = function(sel) { return Array.prototype.map.call(sel.options, function(o) { return o.value; }).filter(function(v) { return T.type(v, kinds()) && allowed(sel, v); }); };
-  /* type and list in one row; put back together when another script moves the list */
-  function place(sel) {
-    var box = sel.__typeSelect, row = sel.__typeRow, at = sel.closest('.__csel-wrap') || sel;
-    if (at.parentNode === row) return;
-    at.parentNode.insertBefore(row, at);
-    row.appendChild(box.closest('.__csel-wrap') || box); row.appendChild(at);
-  }
-  function sync(sel) {
-    var box = sel.__typeSelect, K = kinds();
-    var list = values(sel), present = TYPES.filter(function(t) { return list.some(function(v) { return T.type(v, K) === t[0]; }); });
-    if (present.length < 2) { if (box) (box.closest('.__csel-wrap') || box).style.display = 'none'; return; }
-    if (!box) {
-      box = document.createElement('select'); box.className = 'colType'; box.style.cssText = 'width:100%'; box.title = 'Type';
-      sel.__typeSelect = box;
-      sel.__typeRow = document.createElement('div'); sel.__typeRow.className = 'colTypeRow';
-      box.addEventListener('change', function(e) {
-        e.stopPropagation();
-        sel.__type = box.value;
-        var list = values(sel), first = (root.__colOrderFor ? root.__colOrderFor(sel.id, list) : list).filter(function(v) { return T.type(v, kinds()) === box.value; })[0];
-        var last = sel.__last || (sel.__last = {}), was = T.type(sel.value, kinds()), t = box.value;
-        if (was) last[was] = sel.value;
-        var people = T.twin(list, 'population', t, kinds()) || (t === 'count' && list.indexOf('pop_workplaces_total') >= 0 ? 'pop_workplaces_total' : null);
-        // the same variable, else the one this type had before, else people, else the first
-        var to = sel.value === 'none' ? null : T.twin(list, sel.value, t, kinds()) || (list.indexOf(last[t]) >= 0 ? last[t] : null) || people || first;
-        sel.__seen = to || sel.value;
-        if (to && to !== sel.value) { sel.value = to; sel.dispatchEvent(new Event('change', {bubbles: true})); }
-        sync(sel);
-      });
-    }
-    place(sel); (box.closest('.__csel-wrap') || box).style.display = '';
-    if (sel.__seen !== sel.value) { sel.__seen = sel.value; if (sel.value !== 'none') sel.__type = null; }
-    if (sel.value !== 'none') sel.__was = sel.value;
-    var now = sel.__type || T.type(sel.value, K) || T.type(sel.__was, K) || T.type(sel.getAttribute('data-first'), K) || present[0][0];
-    var html = present.map(function(t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('');
-    if (box.__html !== html) { box.__html = html; box.innerHTML = html; }
-    if (box.value !== now || box.__shown !== now) { box.value = now; box.__shown = box.value; }
-    Array.prototype.forEach.call(sel.options, function(o) { var t = T.type(o.value, K), hide = !!t && t !== now; if (o.hidden !== hide) o.hidden = hide; });
-  }
-  var st = document.createElement('style');
-  st.textContent = '.colTypeRow{display:flex;gap:4px;align-items:center;width:100%}select.colType{flex:0 0 92px;width:92px !important}' +
-    '.colTypeRow>.__csel-wrap:first-child{flex:0 0 92px;width:92px !important}.colTypeRow>:last-child{flex:1 1 auto;min-width:0;width:auto !important}' +
-    '.ptlos-mobile select.colType,.ptlos-mobile .colTypeRow>.__csel-wrap:first-child{flex-basis:112px;width:112px !important}';
-  document.head.appendChild(st);
-  var all = function() {
-    // score_colorby.js places "Color by" from the lists' neighbours: not before it has
-    if (root.SCORE_CFG && !document.getElementById('colorBySelect') && root.performance.now() < 60000) return;
-    document.querySelectorAll('select').forEach(function(s) { if (IDS.test(s.id)) sync(s); });
+  var METRIC = {score: 'score', transit: 'share', pred: 'share', offer: 'count', invest: 'count'};   // the choices of "Rank by" that are no columns
+  var topic = function(o) {
+    var v = o.getAttribute('data-col') || o.value, t = METRIC[v] || T.type(v, kinds());
+    for (var i = 0; i < TYPES.length; i++) if (TYPES[i][0] === t) return [i, TYPES[i][1]];
+    return null;
   };
-  var timer = null, later = function() { if (!timer) timer = setTimeout(function() { timer = null; all(); }, 150); };
-  document.addEventListener('change', later, true);
-  document.addEventListener('click', function(e) { var w = e.target.closest && e.target.closest('.__csel-wrap, label'); if (w) all(); }, true);   // before the list is built
-  new MutationObserver(function(muts) {
-    if (muts.some(function(m) { var t = m.target; return t.tagName === 'SELECT' ? !t.classList.contains('colType') : Array.prototype.some.call(m.addedNodes, function(n) { return n.nodeName === 'SELECT' || (n.querySelector && n.querySelector('select')); }); })) later();
-  }).observe(document.documentElement, {childList: true, subtree: true});
-  setInterval(all, 2000);   // values set by scripts raise no event
-  later();
+  var all = function() { document.querySelectorAll('select').forEach(function(s) { if (IDS.test(s.id)) s.__cselTopic = topic; }); };
+  document.addEventListener('click', all, true);   // before the list is built
+  document.addEventListener('keydown', all, true);
 })(typeof window !== 'undefined' ? window : globalThis);
 """
 
@@ -676,4 +615,47 @@ def world_tier_script() -> str:
     names = json.dumps(sorted(world_names()))
     return ("<script>(function(){var W={};" + names + ".forEach(function(n){W[n]=1;});"
             "var D=/^(pop|workplaces|pop_workplaces|population|worldpop)(_|$)|^elec_(national|state|municipal)_(left|right|other)_share$/,L=/(^|_)elec_(state|municipal)_|_(senate|governor)_/;"
-            "window.__colTierOk=function(c){return !!(W[c]||(D.test(c)&&!L.test(c)));};})();</script>\n")
+            "window.__colTierOk=function(c){return !!(W[c]||(D.test(c)&&!L.test(c)));};})();</script>\n"
+            "<script>" + COLUMN_TYPE_JS + "</script>\n")
+
+
+#: Topic names of the sections of `template`, each by the first concept of the section.
+TEMPLATE_TOPICS = (("Population", "Population"), ("Transport", "Cars per capita"), ("Education", "Primary education or less"), ("Employment", "Unemployed residents"),
+                   ("Income", "Median income per person"), ("Migration", "Foreign-born population"), ("Ethnoculture", "Minority ethnoculture population"),
+                   ("Elections", "Election national: "), ("Housing", "Median dwelling size"), ("Population estimates", "WorldPop population"),
+                   ("Geography", "UN metro area population"), ("Land use", "Land use"))
+
+
+def column_topic(col: str, logical: Optional[str] = None) -> str:
+    """Topic of a column: its section of `template`, else the local topic its name matches (`_TOPICS`), else "Other".
+
+    Args:
+        col: Column name.
+        logical: Column name without its source prefix.
+    """
+    logical = logical or col
+    found: Dict[str, str] = {}
+    for us in (False, True):
+        topic = "Other"
+        for concept, candidates in template(us):
+            topic = next((t for t, start in TEMPLATE_TOPICS if concept.startswith(start)), topic)
+            for c in candidates:
+                found.setdefault(c, topic)
+    for key in (col, logical):
+        if key in found:
+            return found[key]
+    if _BUFFER.search(col) or col.startswith(("worldpop_", "gba_")):
+        return "Population estimates" if col.startswith(("worldpop_", "gba_")) else "Population"
+    if re.search(r"elec_|_(president|senate)_", col):
+        return "Elections"
+    if _RELIGION.search(col) or _ETHNIC.search(col) or re.search(r"adherents|congregations|religio|ethnoc", col, re.I):
+        return "Ethnoculture"
+    for pattern, topic in ((r"commut|transit|cars?[A-Z_]|[Cc]arHouseholds|vehicle|trip|walk|bike|motorc|bicycle|level_of_service|_share$(?<=mode_share)", "Transport"),
+                           (r"educat|degree|school|academic", "Education"), (r"employ|labou?r|work", "Employment"),
+                           (r"income|wage|salary|poverty|gini|gdp", "Income"), (r"foreign|immigr|born|migra|citizen", "Migration"),
+                           (r"dwelling|household|rent|price|building|home|owner|room|built", "Housing"),
+                           (r"street|nNodes|area|urban|density|metro|municipality", "Geography"),
+                           (r"age|male|population|birth|death|elderly|children|under|over|disab|pregnan|sex", "Population")):
+        if re.search(pattern, logical, re.I if "cars?" not in pattern else 0):
+            return topic
+    return "Other"

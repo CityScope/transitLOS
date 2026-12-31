@@ -4,13 +4,16 @@ from __future__ import annotations
 from typing import Callable
 
 import re
-from typing import List, Optional
+from typing import List, Mapping, Optional
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 
+from geohierarchy.resolution import MEDIUM
+
 from .fields import is_relative_field
+from .native_resolution import fine_columns
 
 BUFFER_FIELD = "population_per_km2_buffer_1km"             # people per km2 within 1 km: the density of the development potential
 WORKPLACES_BUFFER_FIELD = "pop_workplaces_total_per_km2_buffer_1km"    # people and workplaces, used instead wherever the map has workplaces
@@ -56,8 +59,12 @@ def _is_density(name: str) -> bool:
     return name != "workplaces_density" and ("density" in name or re.search("(population|pop_workplaces(_total)?)_per_km2", name) is not None)
 
 
-def correlation_payload(gdf: gpd.GeoDataFrame, fields: List[str]) -> Optional[dict]:
+def correlation_payload(gdf: gpd.GeoDataFrame, fields: List[str], labels: Optional[Mapping[str, int]] = None, places: Optional[np.ndarray] = None) -> Optional[dict]:
     """The census variables of ``fields`` ranked by what they add to the density of people within 3 km in explaining the level of service (``transitlos.stats.correlation``).
+
+    A column of low or very low resolution (``geohierarchy.resolution``) looks stronger than the same data at a fine one: it is corrected by what the fine
+    columns do over the same units, and left out with fewer than 30 units. ``labels``: label of each column (``native_resolution.column_labels``). ``places``: place of each cell (the city, where several are
+    pooled); each is then compared only with itself.
 
     None when the grid has no density, no H3 cells to group by, too few cells, or scipy / scikit-learn are not installed (the panel then says so).
     """
@@ -68,16 +75,17 @@ def correlation_payload(gdf: gpd.GeoDataFrame, fields: List[str]) -> Optional[di
     field = CORRELATION_DENSITY if CORRELATION_DENSITY in gdf.columns else density_field(gdf)
     if field is None or "h3_cell" not in gdf.columns or "level_of_service" not in gdf.columns or "population" not in gdf.columns:
         return None
+    every, fields = fields, fine_columns(fields, labels)
     try:
         _y, _d, _w = (gdf[c].to_numpy(float) for c in ("level_of_service", field, "population"))
         groups = correlation.spatial_groups(gdf["h3_cell"].astype(str).tolist(), valid=np.isfinite(_y) & np.isfinite(_d) & (_d > 0) & np.isfinite(_w) & (_w > 0))   # the blocks of the cells the correlation uses
         if groups is None:
             return None
-        names = [f for f in fields if f in gdf.columns and f != field and not f.startswith("level_of_service") and is_relative_field(f) and not _is_density(f)
+        names = [f for f in every if f in gdf.columns and f != field and not f.startswith("level_of_service") and is_relative_field(f) and not _is_density(f)
                  and not f.startswith("predicted_") and not f.endswith("_resolution")]   # the score under another scoring, or a prediction made from the score, explains it by itself; the labels are not census data
         variables = {f: gdf[f].to_numpy(float) for f in names}
         resolution = {}   # the label of the polygon each cell's value came from, in the `<source prefix>_resolution` column of the source of the variable
-        for f in names:
+        for f in (f for f in names if f in fields):
             pre = max((c[:-len("resolution")] for c in gdf.columns if c.endswith("_resolution") and f.startswith(c[:-len("resolution")])), key=len, default=None)
             if pre:
                 resolution[f] = gdf[pre + "resolution"].to_numpy(float)
@@ -85,7 +93,7 @@ def correlation_payload(gdf: gpd.GeoDataFrame, fields: List[str]) -> Optional[di
 
         ll = np.array([h3.cell_to_latlng(c) for c in gdf["h3_cell"].astype(str).tolist()])
         out = correlation.correlation(gdf["level_of_service"].to_numpy(float), gdf[field].to_numpy(float), gdf["population"].to_numpy(float), variables, groups, top=500,
-                                      resolution=resolution or None, local_top=100, lon=ll[:, 1], lat=ll[:, 0])
+                                      resolution=resolution or None, local_top=100, lon=ll[:, 1], lat=ll[:, 0], places=places, coarse=[f for f in names if f not in fields])
         if out is not None:
             out["columns"] = _usable_columns(gdf, [f for f in fields if f in gdf.columns and f != "level_of_service"], resolution)   # what the panel offers to bin or correlate by
         return out
@@ -95,8 +103,6 @@ def correlation_payload(gdf: gpd.GeoDataFrame, fields: List[str]) -> Optional[di
 
 def _usable_columns(gdf: gpd.GeoDataFrame, names: List[str], resolution: dict, min_share: float = 0.5) -> List[str]:
     """The columns the panel may bin or correlate by: those with a value (at medium or high resolution, where the source labels it) for at least ``min_share`` of the people."""
-    from geohierarchy.resolution import MEDIUM
-
     w = gdf["population"].to_numpy(float)
     w = np.where(np.isfinite(w) & (w > 0), w, 0.0)
     total = float(w.sum())

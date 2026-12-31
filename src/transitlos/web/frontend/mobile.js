@@ -44,6 +44,7 @@
     '.ptlos-mobile #statsPanel select,.ptlos-mobile #statsPanel input{font-size:16px !important;min-height:30px;}',
     '.ptlos-mobile #statsTabRow{display:flex !important;flex-wrap:wrap !important;overflow:visible !important;gap:6px;}',
     '.ptlos-mobile #statsTabRow::-webkit-scrollbar{display:none;}',
+    '.ptlos-mobile #suPair{flex-wrap:wrap}.ptlos-mobile #suPair>*{flex:1 1 100% !important}',
     '.ptlos-mobile #statsTabRow .statsTabBtn{flex:1 1 auto !important;min-height:38px;padding:6px 10px !important;font-size:13px !important;}',
     '.ptlos-sheet-tall .top-center-bar,.ptlos-sheet-tall #top-center-bar,.ptlos-sheet-open.ptlos-sheet-tall .maplibregl-ctrl-top-left{display:none !important;}',
     '.ptlos-mobile #statsPanel.ptlos-tall{height:90vh !important;max-height:90vh !important;height:90dvh !important;max-height:90dvh !important;}',
@@ -73,7 +74,7 @@
     '.ptlos-mobile .maplibregl-ctrl-top-left .maplibregl-ctrl-group button{width:32px !important;height:34px !important;}',
     '.ptlos-mobile .maplibregl-ctrl-top-left .maplibregl-ctrl-group{display:flex !important;flex-wrap:wrap;max-width:calc(100vw - 52px) !important;}',
     '.ptlos-mobile #score3dButton{width:auto !important;min-width:32px;padding:0 4px !important;}',
-    '.ptlos-mobile .maplibregl-ctrl-bottom-right,.ptlos-mobile .maplibregl-ctrl-attrib{font-size:10px !important;}',
+    '.ptlos-mobile .maplibregl-ctrl-bottom-right,.ptlos-mobile .maplibregl-ctrl-attrib{font-size:12px !important;}',
   ].join('\n');
   document.head.appendChild(st);
   // the controls (and the legend) sit behind one small round button; the statistics sheet can grow to most of the page (drag the handle or tap it)

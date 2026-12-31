@@ -44,6 +44,7 @@ from .metadata import (
     _info_only_meta,
     _metadata_tab_html,
 )
+from .native_resolution import column_labels
 from .stats_payload import density_field, correlation_payload, equity_curve
 from .sources import (
     _global_schema_definitions,
@@ -92,7 +93,7 @@ def write_stats_data_json(out_html_abs: str, stats_by_area: Dict[str, gpd.GeoDat
     return out_path
 
 
-def _stats_json_data(stats_by_area: Dict[str, gpd.GeoDataFrame], fields: List[str]) -> str:
+def _stats_json_data(stats_by_area: Dict[str, gpd.GeoDataFrame], fields: List[str], labels: Optional[Dict[str, int]] = None) -> str:
     """Column-oriented JSON: `{"metro": {"level_of_service": [...], "population": [...], ...}, "core": {...}}`.
 
     Column-oriented (not one object per row) keeps the embedded payload
@@ -118,7 +119,7 @@ def _stats_json_data(stats_by_area: Dict[str, gpd.GeoDataFrame], fields: List[st
         curve = equity_curve(gdf)
         if curve is not None:
             area_data["equity_curve"] = curve      # the curves the "more housing" / "more transit" flags are measured from
-        cor = correlation_payload(gdf, fields)
+        cor = correlation_payload(gdf, fields, labels)
         if cor is not None:
             area_data["correlation"] = cor             # census variables ranked by what they add to density
         payload[area] = area_data
@@ -441,17 +442,17 @@ def _stats_panel_block(
     count_fields = _drop_identical_fields(count_fields, finest)
     if "population" in all_fields and "population" not in count_fields:   # the plain name is never the copy that goes: the panel opens with it
         count_fields = ["population"] + count_fields
-    data_json = _stats_json_data(stats_by_area, _data_fields)
+    metadata_rows = _column_metadata_rows(
+        finest, share_source_map=share_source_map,
+        h3_by_resolution=h3_by_resolution, census_by_level=census_by_level, country=country,
+    )
+    data_json = _stats_json_data(stats_by_area, _data_fields, column_labels(metadata_rows))
     # Item 1 (user feedback, 2026-08-19): the "Compare with" popover's area
     # (city core / metro) sub-dimension is only offered when this map
     # genuinely differentiates between them -- i.e. `stats_by_area` was built
     # with more than one key (such as `{"metro": ..., "core": ...}`);
     # a single-area map has no such dimension.
     has_multi_area = len(stats_by_area) > 1
-    metadata_rows = _column_metadata_rows(
-        finest, share_source_map=share_source_map,
-        h3_by_resolution=h3_by_resolution, census_by_level=census_by_level, country=country,
-    )
 
     return (
         f"<script>\nwindow.__statsData = {data_json};\n</script>\n"

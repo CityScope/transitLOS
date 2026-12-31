@@ -271,7 +271,7 @@ __PY_3__
       totalMusd += c.total_musd; totalKm += c.length_km; totalStops += c.n_stops;
     });
     el.innerHTML = anyCost
-      ? ('Est. cost (' + lines.length + ' line(s)): <b>$' + totalMusd.toFixed(1) + 'M</b>' +
+      ? ('Est. cost (' + lines.length + ' line(s)): <b>' + (window.__money ? __money.amount(totalMusd * 1e6, 'USD') : '$' + totalMusd.toFixed(1) + 'M') + '</b>' +
          ' (' + totalKm.toFixed(1) + 'km, ' + totalStops + ' stop(s))')
       : (lines.length + ' line(s) drawn -- no cost config for the chosen mode(s).');
   }

@@ -28,7 +28,7 @@ window.__popRange = window.__popRange || function(host, opts) {
       '.prBox{position:relative;flex:1 1 0;min-width:0;max-width:120px;display:inline-flex;align-items:center;background:#fff;border:1px solid #cbd5e1;border-radius:6px;height:26px;transition:border-color .12s,box-shadow .12s;}' +
       '.prBox:focus-within{border-color:#3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,.2);}' +
       '#statsPanel#statsPanel .prBox input,.prBox input{flex:1 1 auto;width:100%;min-width:0;min-height:0 !important;border:0;outline:0;background:transparent;padding:0 2px 0 8px;font:12px system-ui,sans-serif;color:inherit;text-align:right;height:24px;}' +
-      '.prBox button{border:0;background:transparent;cursor:pointer;color:#6b7280;padding:0 7px;height:24px;font-size:9px;border-left:1px solid #eef0f3;}' +
+      '.prBox button{border:0;background:transparent;cursor:pointer;color:#6b7280;padding:0 7px;height:24px;font-size:11.5px;border-left:1px solid #eef0f3;}' +
       '.prBox button:hover{color:#111827;background:#f3f4f6;border-radius:0 5px 5px 0;}' +
       '.prMenu{position:absolute;z-index:99999;top:28px;left:0;min-width:100%;background:#fff;border:1px solid #d1d5db;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:4px;display:none;}' +
       '.prMenu div{padding:4px 10px;cursor:pointer;border-radius:5px;text-align:right;white-space:nowrap;}' +

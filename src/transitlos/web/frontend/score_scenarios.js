@@ -342,14 +342,14 @@
   function style() {
     if ($('scoreScnStyle')) return;
     const st = document.createElement('style'); st.id = 'scoreScnStyle';
-    st.textContent = '#scoreScn .cl{display:flex;gap:3px}#scoreScn .cl label{flex:1;display:block;font-size:10px;color:#555}#scoreScn .cl input{width:100%;box-sizing:border-box}' +
+    st.textContent = '#scoreScn .cl{display:flex;gap:3px}#scoreScn .cl label{flex:1;display:block;font-size:12px;color:#555}#scoreScn .cl input{width:100%;box-sizing:border-box}' +
       '#scoreScn{margin-top:10px;border-top:2px solid #ddd;padding-top:6px}#scoreScn h4{margin:4px 0;font-size:13px}' +
       '#scoreScn .sc{display:flex;align-items:center;gap:5px;padding:3px 0;border-bottom:1px solid #eee;font-size:12px}#scoreScn .sc .nm{flex:1;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '#scoreScn .sc.on .nm{font-weight:700;color:#2a6fdb}#scoreScn .sc .mt{color:#666;font-size:11px;white-space:nowrap}#scoreScn button{font-size:11px;padding:2px 6px;cursor:pointer;margin:2px 3px 2px 0}' +
-      '#scoreScn button.x{border:0;background:none;color:#a00;padding:0 3px}#scoreScn table{border-collapse:collapse;width:100%;margin-top:4px}#scoreScn td,#scoreScn th{padding:2px 4px;border-bottom:1px solid #eee;text-align:center;font-size:11px}' +
+      '#scoreScn .sc.on .nm{font-weight:700;color:#2a6fdb}#scoreScn .sc .mt{color:#666;font-size:12px;white-space:nowrap}#scoreScn button{font-size:12px;padding:2px 6px;cursor:pointer;margin:2px 3px 2px 0}' +
+      '#scoreScn button.x{border:0;background:none;color:#a00;padding:0 3px}#scoreScn table{border-collapse:collapse;width:100%;margin-top:4px}#scoreScn td,#scoreScn th{padding:2px 4px;border-bottom:1px solid #eee;text-align:center;font-size:12px}' +
       '#scoreScn th{color:#555;font-weight:600}#scoreScn td:first-child,#scoreScn th:first-child{text-align:left;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
       '#scoreScn .sl{display:flex;align-items:center;gap:6px;margin:3px 0}#scoreScn .sl span.lb{width:34px}#scoreScn .sl input{flex:1}#scoreScn .sl span.v{width:46px;text-align:right}' +
-      '#scoreScn .msg{color:#666;min-height:14px;margin:3px 0}#scoreScn select,#scoreScn input[type=number]{font-size:11px}';
+      '#scoreScn .msg{color:#666;min-height:14px;margin:3px 0}#scoreScn select,#scoreScn input[type=number]{font-size:12px}';
     document.head.appendChild(st);
   }
   const slider = (m) => '<div class="sl"><span class="lb">' + MODES[m] + '</span><input type="range" data-dial="' + m + '" min="0" max="' + (FS.LEVELS.length - 1) + '" step="1" value="' + dial[m] + '"><span class="v">' + freqLabel(FS.LEVELS[dial[m]]) + '</span></div>';
@@ -498,7 +498,7 @@
     const opt = (id, name, sel) => '<option value="' + id + '"' + (sel ? ' selected' : '') + '>' + esc(name) + '</option>';
     const sc = [opt('base', 'Base', rk.a === 'base')].concat(list.map((s) => opt(s.id, s.name, rk.a === s.id)));
     const sb = [opt('', 'none', !rk.b), opt('base', 'Base', rk.b === 'base')].concat(list.map((s) => opt(s.id, s.name, rk.b === s.id)));
-    const lb = 'style="flex:1;font:11px sans-serif;min-width:90px"';
+    const lb = 'style="flex:1;font:12px sans-serif;min-width:90px"';
     return '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end">' +
       '<label ' + lb + '>Scenario A<select id="rkScnA" style="width:100%">' + sc.join('') + '</select></label>' +
       '<label ' + lb + '>Compare with<select id="rkScnB" style="width:100%">' + sb.join('') + '</select></label>' +
@@ -561,10 +561,10 @@
     const by = cols.find((c) => c.name === rkv.by), order = rows.map((_, i) => i).filter((i) => by.values[i] != null);
     order.sort((a, b) => (rkv.desc ? by.values[b] - by.values[a] : by.values[a] - by.values[b]));
     const fmtv = (c, v) => (v == null ? '' : /investment/.test(c.name) ? fmtUSD(v) : /change|Difference/.test(c.name) ? (v >= 0 ? '+' : '') + fmt1(v) : fmt1(v));
-    let h = '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end"><label style="flex:2;font:11px sans-serif">Level<select id="rkOwnLevel" style="width:100%">' + lv.map((l) => '<option value="' + l[0] + '"' + (l[0] === rkv.level ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></label>' +
-      '<label style="flex:3;font:11px sans-serif">Rank by<select id="rkOwnBy" style="width:100%">' + cols.map((c) => '<option value="' + esc(c.name) + '"' + (c.name === rkv.by ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' +
+    let h = '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;align-items:flex-end"><label style="flex:2;font:12px sans-serif">Level<select id="rkOwnLevel" style="width:100%">' + lv.map((l) => '<option value="' + l[0] + '"' + (l[0] === rkv.level ? ' selected' : '') + '>' + l[1] + '</option>').join('') + '</select></label>' +
+      '<label style="flex:3;font:12px sans-serif">Rank by<select id="rkOwnBy" style="width:100%">' + cols.map((c) => '<option value="' + esc(c.name) + '"' + (c.name === rkv.by ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' +
       '<button id="rkOwnDir" title="order">' + (rkv.desc ? 'highest first' : 'lowest first') + '</button></div>' + window.__rkOldControlsHTML(rkv.level);
-    h += '<table style="border-collapse:collapse;width:100%;font-size:11px"><tr><th style="text-align:left">#</th><th style="text-align:left">Unit</th><th style="text-align:right">People</th>' + cols.map((c) => '<th style="text-align:right;max-width:110px">' + esc(c.name.replace(/^Scenario /, '')) + '</th>').join('') + '</tr>' +
+    h += '<table style="border-collapse:collapse;width:100%;font-size:12px"><tr><th style="text-align:left">#</th><th style="text-align:left">Unit</th><th style="text-align:right">People</th>' + cols.map((c) => '<th style="text-align:right;max-width:110px">' + esc(c.name.replace(/^Scenario /, '')) + '</th>').join('') + '</tr>' +
       order.slice(0, rkv.rows).map((i, k) => '<tr style="border-top:1px solid #ddd"><td>' + (k + 1) + '</td><td>' + esc(rows[i].id) + '</td><td style="text-align:right">' + Math.round(d.pop[i]).toLocaleString() + '</td>' +
         cols.map((c) => '<td style="text-align:right">' + fmtv(c, c.values[i]) + '</td>').join('') + '</tr>').join('') + '</table>' +
       '';
@@ -620,9 +620,9 @@
   function settingsHTML() {
     const g = window.__goals, C = window.__urbanClasses; if (!g || !C) return '';
     const all = setScope === 'all', dr = all ? draftAll : null, gl = all ? (dr ? dr.goals : g.goals()) : (cityGoals || g.goals()), sh = all ? (dr ? dr.shares : g.shares()) : (cityShares || g.shares()), hx = all ? (dr ? dr.hx : hxNow()) : (cityHx != null ? cityHx : hxNow());
-    const row = (a, vals, mx) => '<div class="cl" style="display:flex;flex-wrap:wrap;gap:4px">' + C.map((c, i) => '<label title="' + esc(c.name) + ' (degree of urbanization)" style="display:flex;flex-direction:column;font-size:10px">' + esc(c.name) + numIn(a, i, vals[i], 0, mx, 1) + '</label>').join('') + '</div>';
+    const row = (a, vals, mx) => '<div class="cl" style="display:flex;flex-wrap:wrap;gap:4px">' + C.map((c, i) => '<label title="' + esc(c.name) + ' (degree of urbanization)" style="display:flex;flex-direction:column;font-size:12px">' + esc(c.name) + numIn(a, i, vals[i], 0, mx, 1) + '</label>').join('') + '</div>';
     return '<div class="fe-t">Edit scenarios</div><label>Changes <select data-sg="scope"><option value="all"' + (all ? ' selected' : '') + '>all cities</option><option value="city"' + (all ? '' : ' selected') + '>this city only</option></select></label>' +
-      '<label>Headway × ' + numIn('hx', 0, hx, 0.1, 2, 0.05) + '</label><div style="font-size:11px">Level of service goal</div>' + row('goal', gl, 100) + '<div style="font-size:11px">Transit share goal (%)</div>' + row('share', sh, 100) +
+      '<label>Headway × ' + numIn('hx', 0, hx, 0.1, 2, 0.05) + '</label><div style="font-size:12px">Level of service goal</div>' + row('goal', gl, 100) + '<div style="font-size:12px">Transit share goal (%)</div>' + row('share', sh, 100) +
       '<div class="fe-row"><button data-sg="reset" title="the defaults, the precomputed scenarios">Reset</button>' + (all ? '' : '<button data-sg="mkdial">Headway scenario</button><button data-sg="mkgoal">Goal scenario</button><button data-sg="mkshare">Share scenario</button>') + '</div>';
   }
   async function makeHeadway(hx) {

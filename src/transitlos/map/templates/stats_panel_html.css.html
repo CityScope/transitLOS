@@ -25,7 +25,7 @@
     }
     #statsTabRow .statsTabBtn { flex: 1 1 auto; min-width: 0; padding: 7px 8px; font-size: 12px; font-weight: 500; white-space: normal; overflow: visible; text-overflow: clip; border-radius: 6px; box-shadow: 0 1px 1px rgba(0,0,0,0.06); }
     #statsTabRow .statsTabBtn.active { box-shadow: 0 1px 3px rgba(58,110,168,0.45); }
-    @media (max-width: 700px) { #statsTabRow .statsTabBtn { padding: 7px 3px; font-size: 11px; } }
+    @media (max-width: 700px) { #statsTabRow .statsTabBtn { padding: 7px 3px; font-size: 12px; } }
     .statsTabBtn:hover, .statsAreaBtn:hover, .statsParamBtn:hover { background: #e9edf2; }
     .statsTabBtn.active, .statsAreaBtn.active, .statsParamBtn.active {
       background: #3a6ea8; border-color: #3a6ea8; color: white; font-weight: 600;
@@ -115,7 +115,7 @@
     __PY_7__
     <div style="position:relative;">
       <div id="potPlot"></div>
-      <div id="potSummary" style="position:absolute;top:4px;right:6px;font-weight:600;font-size:11px;line-height:1.3;text-align:right;
+      <div id="potSummary" style="position:absolute;top:4px;right:6px;font-weight:600;font-size:12px;line-height:1.3;text-align:right;
            background:rgba(255,255,255,.82);border-radius:4px;padding:2px 6px;pointer-events:none;"></div>
     </div>
     <div id="potTable"></div>
@@ -154,14 +154,14 @@
          here too, at a representative default -- it isn't one of the two
          axes to toggle between). -->
     <div id="discStopScoreRow" style="display:none;margin-bottom:8px;">
-      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:11px;">
+      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:12px;">
         X axis
       </label>
       <select id="discStopScoreAxisSelect" style="width:100%;margin-bottom:6px;">
         <option value="headway" selected>Headway</option>
         <option value="speed">Speed</option>
       </select>
-      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:11px;">
+      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:12px;">
         <span id="discStopScoreSliderLabel"></span>
         <span id="discStopScoreSliderValue" style="font-weight:normal;color:#666;"></span>
       </label>
@@ -174,14 +174,14 @@
          replaces the old walk-time-only slider outright -- one control
          pattern for both composed curves, not two different ones. -->
     <div id="discAccessRow" style="display:none;margin-bottom:8px;">
-      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:11px;">
+      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:12px;">
         X axis
       </label>
       <select id="discAccessAxisSelect" style="width:100%;margin-bottom:6px;">
         <option value="stop_score" selected>Stop score</option>
         <option value="walk_time">Walk time</option>
       </select>
-      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:11px;">
+      <label style="display:block;font-weight:600;color:#444;margin-bottom:2px;font-size:12px;">
         <span id="discAccessSliderLabel"></span>
         <span id="discAccessSliderValue" style="font-weight:normal;color:#666;"></span>
       </label>

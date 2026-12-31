@@ -23,6 +23,7 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
+from .build.fields import _disambiguated_field_labels
 from .ranking_tab import RANK_COLS, _attach_class_histograms, _sig, _wstats
 
 AREAS = ("metro", "core", "official", "municipality")
@@ -164,7 +165,8 @@ def build_place_ranking(out_dir: str, places: Sequence[dict], root: str, weight_
             have.append(i)
         avail[a] = have
     with open(os.path.join(cdir, "columns.json"), "w", encoding="utf-8") as fh:
-        json.dump({"columns": cols, "relative": rel, "pct": pct, "levels": avail}, fh, separators=(",", ":"))
+        names = _disambiguated_field_labels(cols)   # the page of all places holds no names of census columns
+        json.dump({"columns": cols, "labels": [names[c] for c in cols], "relative": rel, "pct": pct, "levels": avail}, fh, separators=(",", ":"), ensure_ascii=False)
     return path
 
 

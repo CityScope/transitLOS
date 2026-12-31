@@ -114,7 +114,7 @@ class XPData:
             ap = p["agg_p"]
             r = xp.exp(w0 * xp.log(mr_) + w1 * xp.log(sp_) + w2 * xp.log(f_)) if ap == 0 else xp.power(w0 * xp.power(mr_, ap) + w1 * xp.power(sp_, ap) + w2 * xp.power(f_, ap), 1 / ap)
         elif p["agg"] == "product":
-            r = xp.power(mr_, p["w_mode"]) * xp.power(sp_, p["w_speed"]) * xp.power(f_, p["w_headway"])
+            r = p.get("scale", 1.0) * xp.power(mr_, p["w_mode"]) * xp.power(sp_, p["w_speed"]) * xp.power(f_, p["w_headway"])
         else:
             core = 1.0 if S["wms"] == 0 else xp.power(xp.power(mr_, p["w_mode"]) * xp.power(sp_, p["w_speed"]), 1 / S["wms"])
             r = core * xp.power(f_, p["w_headway"])

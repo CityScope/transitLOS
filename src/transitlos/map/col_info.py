@@ -42,6 +42,7 @@ def column_meta_json(metadata_rows: Iterable[Dict], extra: Dict[str, Dict] = Non
             "description": str(r.get("description") or ""),
             "unit": str(r.get("unit") or ""),
             "original": str(r.get("original_name") or ""),
+            "resolution": str(r.get("resolution") or ""),
         }
     return json.dumps(out, ensure_ascii=False).replace("</", "<\\/")
 
@@ -54,13 +55,13 @@ COL_INFO_JS = r"""
   var st = document.createElement('style');
   st.textContent =
     '.colInfoBtn{display:inline-block;box-sizing:border-box;width:13px;height:13px;margin-left:4px;border:1px solid #9aa3ad;border-radius:50%;' +
-    'font:italic 600 9px/11px Georgia,serif;text-align:center;color:#6b7580;background:#fff;cursor:pointer;vertical-align:middle;opacity:.7}' +
+    'font:italic 600 11.5px/11px Georgia,serif;text-align:center;color:#6b7580;background:#fff;cursor:pointer;vertical-align:middle;opacity:.7}' +
     '.colInfoBtn:hover{opacity:1;color:#2b6cb0;border-color:#2b6cb0}' +
     '.colInfoBtn.colInfoAbs{position:absolute;right:20px;top:50%;margin-top:-6px}' +
     '#colInfoPanel{position:fixed;z-index:30000;max-width:290px;min-width:200px;background:#fff;border:1px solid #c9ced6;border-radius:6px;' +
     'box-shadow:0 3px 12px rgba(0,0,0,.28);padding:8px 10px;font:12px/1.35 sans-serif;color:#222;display:none}' +
     '#colInfoPanel .ciT{font-weight:600;margin-bottom:4px;padding-right:14px}#colInfoPanel .ciX{position:absolute;right:6px;top:3px;cursor:pointer;color:#888;font-size:14px}' +
-    '#colInfoPanel .ciK{color:#777;font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;margin-top:5px}#colInfoPanel .ciD{color:#444}';   // dark mode: inverted by buildstamp
+    '#colInfoPanel .ciK{color:#777;font-size:12px;text-transform:uppercase;letter-spacing:.03em;margin-top:5px}#colInfoPanel .ciD{color:#444}';   // dark mode: inverted by buildstamp
   document.head.appendChild(st);
 
   function meta(col) { return (window.__columnMeta || {})[col]; }
@@ -119,10 +120,10 @@ COL_INFO_JS = r"""
     panel.innerHTML = '<span class="ciX" title="Close">&times;</span><div class="ciT">' + esc(m.name || col) + '</div>' +
       row('Description', text) + row('Native resolution', level(col)) + row('Source', m.source);
     panel.style.display = 'block';
-    var r = btn.getBoundingClientRect(), w = panel.offsetWidth, h = panel.offsetHeight;
+    var r = btn.getBoundingClientRect(), z = panel.currentCSSZoom || 1, w = panel.offsetWidth * z, h = panel.offsetHeight * z;
     var x = Math.min(Math.max(6, r.left), window.innerWidth - w - 6), y = r.bottom + 6;
     if (y + h > window.innerHeight - 6) y = Math.max(6, r.top - h - 6);
-    panel.style.left = x + 'px'; panel.style.top = y + 'px';
+    panel.style.left = x / z + 'px'; panel.style.top = y / z + 'px';
     openFor = btn;
   }
   document.addEventListener('click', function(e) {

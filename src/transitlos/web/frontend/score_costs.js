@@ -126,11 +126,13 @@
   }
   const conv = (ppp) => (money === 'real' ? ppp * R.price_level : money === 'price' ? ppp : ppp / R.mean_income);
   function fmtMoney(v) {
+    if (money !== 'income' && window.__money) v = __money.convert(v, 'USD');
     const a = Math.abs(v), sign = v > 0 ? '+' : v < 0 ? '−' : '', n = money === 'income' ? (a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(1) : a.toFixed(3))
       : (a >= 1e9 ? +(a / 1e9).toPrecision(3) + 'G' : a >= 1e6 ? +(a / 1e6).toPrecision(3) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0));
-    return sign + (money === 'income' ? '' : '$') + n;
+    return sign + (money === 'income' ? '' : window.__money ? __money.sign : '$') + n;
   }
 
+  window.addEventListener('currencychange', () => { if (again) again(); });
   window.__scoreCosts = {
     ready: () => !!R,
     delta: (E) => (R ? delta(E) : null),
@@ -144,7 +146,7 @@
       const delta2 = (a, b, f) => '<td style="text-align:right;font-weight:600;color:' + (b > a ? '#2a7a3a' : b < a ? '#a33' : '#444') + '">' + f(a) + ' → ' + f(b) + '</td>';
       const people_rows = pe ? '<tr><td>Mean level of service</td>' + delta2(pe.los[0], pe.los[1], num) + '</tr>' + (pe.share && pe.share[0] != null && isFinite(pe.share[0]) ? '<tr><td>Predicted transit share</td>' + delta2(pe.share[0], pe.share[1], pct) + '</tr>' : '') : pe === false ? '' : '<tr><td colspan="2" style="color:#888">…</td></tr>';
       const sgn = (v, u) => '<tr><td>' + u[0] + '</td><td style="text-align:right;font-weight:600;color:' + (v > 0 ? '#a33' : v < 0 ? '#2a7a3a' : '#444') + '">' + (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 }) + u[1] + '</td></tr>';
-      const sel = '<select data-a="money" title="money: real, price adjusted or in mean incomes" style="width:auto !important;float:right;margin:0 0 2px;font-size:11px"><option value="real"' + (money === 'real' ? ' selected' : '') + '>real</option><option value="price"' + (money === 'price' ? ' selected' : '') + '>price adjusted</option><option value="income"' + (money === 'income' ? ' selected' : '') + '>mean incomes</option></select>';
+      const sel = '<select data-a="money" title="money: real, price adjusted or in mean incomes" style="width:auto !important;float:right;margin:0 0 2px;font-size:12px"><option value="real"' + (money === 'real' ? ' selected' : '') + '>real</option><option value="price"' + (money === 'price' ? ' selected' : '') + '>price adjusted</option><option value="income"' + (money === 'income' ? ' selected' : '') + '>mean incomes</option></select>';
       return '<div class="fe-card"><table style="width:100%;border-collapse:collapse">' + people_rows.replace('Mean level of service', 'Level of service').replace('Predicted transit share', 'Transit share') + sgn(d.vkm, ['Vehicle-km / day', '']) + sgn(d.veh, ['Vehicles', '']) + '</table></div>' +
         '<div class="fe-card">' + sel + '<table style="width:100%;border-collapse:collapse;clear:both">' + row('Operating / year', d.ops + d.maint) + row('Construction', d.build) + row('Annual value', d.annual) + '</table></div>';
     },

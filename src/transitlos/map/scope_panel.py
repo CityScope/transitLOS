@@ -304,7 +304,7 @@ SCOPE_JS = r"""
     if (kind) {
       html += '<input type="search" class="scopeFilter" autocomplete="off" placeholder="Search ' + (LBL[kind] || kind).toLowerCase() + ' (type a name)..." ' +
         'style="width:100%;box-sizing:border-box;padding:6px;border:1px solid #c9ced6;border-radius:4px;font:12px sans-serif;">' +
-        '<div class="scopeResults" style="margin-top:4px;"></div><div class="scopeHint" style="color:#888;font:11px sans-serif;margin-top:3px;"></div>';
+        '<div class="scopeResults" style="margin-top:4px;"></div><div class="scopeHint" style="color:#888;font:12px sans-serif;margin-top:3px;"></div>';
     }
     pop.innerHTML = html;
     var f = pop.querySelector('.scopeFilter');
@@ -381,7 +381,7 @@ SCOPE_JS = r"""
     var e = totalsOf(s);
     if (!e || !e.pop) return '';
     var f = function(v) { return v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.round(v).toLocaleString('en-US'); };
-    return '<div style="font:11px sans-serif;font-weight:normal;color:#666;margin-top:2px;white-space:normal;">Pop. ' + f(e.pop) +
+    return '<div style="font:12px sans-serif;font-weight:normal;color:#666;margin-top:2px;white-space:normal;">Pop. ' + f(e.pop) +
       ' &middot; ' + f(e.vkm || 0) + ' veh-km/day &middot; ' + f((e.vkm || 0) / e.pop * 1000) + ' veh-km per 1,000 pop</div>';
   }
   function renderButtons() {
@@ -613,7 +613,7 @@ __AREA_JS__
     if (tb && sp) {
       var open = tb.classList.contains('rt-open') && getComputedStyle(tb).display !== 'none';
       var left = open ? (Math.round(tb.getBoundingClientRect().right) + 10) + 'px' : '10px';
-      sp.style.left = left;
+      sp.style.left = parseFloat(left) / (sp.currentCSSZoom || 1) + 'px';
       var sb = document.getElementById('statsButton');   // the round stats button sits under the toolbar on short windows
       if (sb) sb.style.left = left;
       document.documentElement.style.setProperty('--corner-left', left);   // the button bar follows

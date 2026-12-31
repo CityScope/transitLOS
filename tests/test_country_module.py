@@ -1,4 +1,5 @@
 """The steps of a nation-wide map on a made-up country unlike the first one: far north, ids that say nothing about their parents, no districts, own names of the levels."""
+import dataclasses
 import gzip
 import json
 
@@ -105,6 +106,7 @@ def test_ranking_of_the_country(country, tmp_path, monkeypatch):
 def test_the_page_knows_the_levels(country):
     c = page.config(country)
     assert c["area"] == "web/norway/" and c["units"]["state"] == "landsdel" and c["units"]["metro"] == "kommune"
+    assert page.config(dataclasses.replace(country, country="spain"))["currency"] == "EUR"
 
 
 def test_dots_of_the_share_graph(country, tmp_path):

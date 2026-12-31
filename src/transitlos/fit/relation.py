@@ -14,6 +14,8 @@ from typing import Optional, Union
 
 import torch
 
+from ..scoring.share_link import limited
+
 BIG, EXTRA = 0.06, 5.0          # errors over 6 points count more
 
 
@@ -55,7 +57,7 @@ class Relation:
                 slope = self.by((w * dx)[:, None] * X) / ow[:, None] / (st["var"][:, None] + 1e-6)
                 st["X"] = self.by(w[:, None] * X) / ow[:, None] - slope * st["m"][:, None], slope
             a, b = st["X"]
-            o = torch.exp(((X - a[g] - b[g] * us[:, None]).float() @ q["b"]).clamp(-4, 4))[self.unit]
+            o = torch.exp(limited((X - a[g] - b[g] * us[:, None]).float() @ q["b"], us, st["m"][g].clamp(min=1e-9)).float())[self.unit]
             p = p * o / (1 - p + p * o)
         mu = self.mean(p)
         if fitted:                  # mu (1 + level + tilt dx): the two numbers that give back the mean and the steepness; nothing stays nothing

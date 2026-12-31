@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .share_link import share_of
+from .share_link import limited, share_of
 
 MODELS = ("los", "density", "census")
 
@@ -55,7 +55,7 @@ def relate(S: np.ndarray, c: CityData, model: str = "census") -> dict:
     if model in c.moved:
         u = np.asarray(c.moved[model], float)
         rest = u - w @ u - (w * dx) @ u / (var + 1e-6) * dx          # what the level of service does not tell of it
-        o = p * np.exp(np.clip(rest, -4, 4))[c.unit]
+        o = p * np.exp(limited(rest, us, m))[c.unit]
         p = o / (1 - p + o)
     mu = _mean(c, p)
     a = [w @ (mu * dx ** q) for q in range(3)]

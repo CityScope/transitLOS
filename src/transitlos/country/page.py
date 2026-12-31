@@ -49,7 +49,8 @@ def config(spec: CountrySpec, columns: Optional[Mapping[str, str]] = None, built
     first, unit, municipality, section = spec.levels
     return {"area": spec.web + "/", "presets": "presets.json", "stats": spec.web + "/stats/", "columns": dict(columns or {"Fit": "level_of_service", "Literature": "level_of_service_literature"}),
             "units": {"state": first, "county": unit, "place": municipality, "district": "district", "section": section, "metro": municipality, "core": section},
-            "editor": {"built": built}, "markers": MARKER_COLUMNS, "points": points, "shareYear": share_year}
+            "editor": {"built": built}, "markers": MARKER_COLUMNS, "points": points, "shareYear": share_year,
+            "currency": {"spain": "EUR"}.get(spec.country, "USD")}
 
 
 def dress(page: str, conf: dict, table: bool = True) -> str:

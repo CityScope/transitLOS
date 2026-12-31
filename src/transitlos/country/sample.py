@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 import shutil
+from functools import partial
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -89,9 +90,30 @@ def shrink(spec: CountrySpec, out: Union[str, Path]) -> int:
     return len(nation["h3_cell"])
 
 
-def analyse(f: Path, hexes: Optional[Path] = None, levels: Sequence[str] = ()) -> str:
+def page_labels(page: Path) -> dict:
+    """Resolution label of the columns of a page, from its column texts."""
+    from transitlos.map.build.native_resolution import column_labels
+
+    text, mark = Path(page).read_text(encoding="utf-8"), "window.__columnMeta = "
+    meta = json.JSONDecoder().raw_decode(text, text.index(mark) + len(mark))[0]
+    return column_labels({"column": c, "resolution": m.get("resolution"), "native_levels": m.get("level")} for c, m in meta.items())
+
+
+def units_of(spec: CountrySpec) -> dict:
+    """The unit of the country (a province) of every inhabited res-7 hexagon."""
+    parts = []
+    for code in spec.finished():
+        f = spec.unit(code) / "scoring" / "own_cells.parquet"
+        t = pd.read_parquet(f)["h3_cell"].astype(str)
+        parts.append(pd.DataFrame({"cell": [h3.cell_to_parent(c, 7) for c in t]}).value_counts("cell").rename("n").reset_index().assign(code=code))
+    t = pd.concat(parts).sort_values("n").drop_duplicates("cell", keep="last")
+    return dict(zip(t["cell"], t["code"]))
+
+
+def analyse(f: Path, hexes: Optional[Path] = None, levels: Sequence[str] = (), labels: Optional[dict] = None, units: Optional[dict] = None) -> str:
     """Adds the two analyses of the statistics panel to an area's table: what goes with the level of service beside density, and the density the potential reads.
-    With ``hexes`` (the country's hexagons, ``potential_areas.hexagons``; the table of the whole country) also the curves between density and level of service, one model for every place, and the areas it marks."""
+    With ``hexes`` (the country's hexagons, ``potential_areas.hexagons``; the table of the whole country) also the curves between density and level of service, one model for every place, and the areas it marks.
+    ``units`` (:func:`units_of`): an area of several provinces compares each only with itself; the page needs them too, in the column ``province``."""
     from transitlos.map.build.stats_payload import correlation_payload, density_field, equity_curve
 
     from . import potential_areas
@@ -99,9 +121,14 @@ def analyse(f: Path, hexes: Optional[Path] = None, levels: Sequence[str] = ()) -
     f = Path(f)
     data = {k: v for k, v in json.loads(gzip.decompress(f.read_bytes())).items() if isinstance(v, list)}
     t = pd.DataFrame(data)
-    num = [c for c in t.columns if c not in ("h3_cell", "place") and not c.startswith(LOS)]
+    num = [c for c in t.columns if c not in ("h3_cell", "place", "province") and not c.startswith(LOS)]
     t[num] = t[num].apply(pd.to_numeric, errors="coerce")
-    said, name = [], f.name[:-8]
+    said, name, places = [], f.name[:-8], None
+    data.pop("province", None)
+    if units:
+        found = pd.Series([units.get(h3.cell_to_parent(c, 7) if h3.get_resolution(c) >= 7 else h3.cell_to_center_child(c, 7), "") for c in t["h3_cell"]])
+        if found.nunique() > 1:
+            places, data["province"] = found.to_numpy(), found.tolist()
     field = {"field": density_field(t)} if density_field(t) else None
     if hexes is not None:
         h = pd.read_parquet(hexes)
@@ -109,7 +136,7 @@ def analyse(f: Path, hexes: Optional[Path] = None, levels: Sequence[str] = ()) -
         if LOS + tail not in t:
             continue
         g = t.assign(**{LOS: pd.to_numeric(t[LOS + tail], errors="coerce")})
-        for key, value in zip(KEYS, (correlation_payload(g, num), equity_curve(g) if hexes is not None else field)):
+        for key, value in zip(KEYS, (correlation_payload(g, num, labels, places), equity_curve(g) if hexes is not None else field)):
             if value is not None:
                 data[key + tail] = json.loads(json.dumps(value, default=float).replace("NaN", "null").replace("Infinity", "null"))
             if key == "equity_curve" and value is not None and hexes is not None:
@@ -130,10 +157,10 @@ def analyses(spec: CountrySpec, out: Path, workers: int = 5) -> None:
     columns = ["population", LOS, f"{LOS}_literature", "unbuildable_share", BUFFER_FIELD, WORKPLACES_BUFFER_FIELD, *(c for own in OWN_DENSITY.values() for c in own)]
     hexes = Path(out) / "tmp_potential_hexagons.parquet"
     pd.concat([potential_areas.hexagons(spec, c, packs.MARKER_RES, columns) for c in spec.finished()], ignore_index=True).to_parquet(hexes)
-    whole = next(f for f in files if f.name == "Nation.json.gz")
+    whole, labels, units = next(f for f in files if f.name == "Nation.json.gz"), page_labels(Path(out) / "map.html"), units_of(spec)
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
-        first = pool.submit(analyse, whole, hexes, spec.levels)
-        for line in pool.map(analyse, [f for f in files if f != whole], chunksize=4):
+        first = pool.submit(analyse, whole, hexes, spec.levels, labels, units)
+        for line in pool.map(partial(analyse, labels=labels, units=units), [f for f in files if f != whole], chunksize=4):
             print(line, flush=True)
         print(first.result(), flush=True)
     hexes.unlink()

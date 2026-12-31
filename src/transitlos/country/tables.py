@@ -131,34 +131,31 @@ def stops_frame(spec: CountrySpec, code: str) -> Optional[gpd.GeoDataFrame]:
         return None
     t = pd.read_parquet(f)
     g = gpd.GeoDataFrame(t.drop(columns=["geometry"], errors="ignore"), geometry=gpd.points_from_xy(t["stop_lon"], t["stop_lat"]), crs=4326)
-    g = g[shapely.contains_xy(spec.polygons().loc[code, "geometry"], t["stop_lon"].to_numpy(), t["stop_lat"].to_numpy())].reset_index(drop=True)
+    inside = shapely.contains_xy(spec.polygons().loc[code, "geometry"], t["stop_lon"].to_numpy(), t["stop_lat"].to_numpy())
+    g = g[inside].reset_index(drop=True)
     g = g.rename(columns={"scoring_mode": "mode_category"}) if "scoring_mode" in g.columns and "mode_category" not in g.columns else g
     ff = spec.unit(code) / "results" / "stops_fit.parquet"
     if ff.is_file():   # the stop scores of the fitted model (mode, headway and speed factors and their product), as the cells' level of service
-        fit = pd.read_parquet(ff).drop_duplicates("stop_id").set_index("stop_id")
+        fit = pd.read_parquet(ff)[inside].reset_index(drop=True)   # row for row with the stop table: feeds reuse stop ids
         for c in ("mrc_score", "frequency_score", "speed_score", "stop_score"):
             if c in g.columns:
                 g[c + "_literature"] = g[c]
-            g[c] = g["stop_id"].map(fit[c]).where(g["stop_id"].isin(fit.index), g.get(c))
+            g[c] = fit[c]
         for c in ("headway_minutes", "avg_speed_kmh"):   # the service of the stop's station, the one the cells use
             if c in fit:
-                g[c] = g["stop_id"].map(fit[c]).fillna(g[c])
+                g[c] = fit[c].fillna(g[c])
         if "score_station" in fit:   # the scoring station each stop takes its score from, and its lines
-            g["score_station"], g["route_info"] = g["stop_id"].map(fit["score_station"]), g["stop_id"].map(fit["route_info"]).where(g["stop_id"].isin(fit.index), g["route_info"])
+            g["score_station"], g["route_info"] = fit["score_station"], fit["route_info"]
     return g
 
 
 def routes_chunks(spec: CountrySpec, codes: List[str]) -> Dict[str, gpd.GeoDataFrame]:
-    """Route lines per unit, cut at its border."""
+    """Route lines per unit, cut only at the land of other countries (``lines.cut``)."""
     from . import lines as rl
 
     lines = rl.all_lines(spec)
-    out = {}
-    for c in codes:
-        g = rl.cut(lines, spec.polygons().loc[c, "geometry"])
-        if len(g):
-            out[c] = g
-    return out
+    by = rl.cut(lines, spec.polygons().geometry, rl.foreign_land(spec, lines.total_bounds))
+    return {c: by[c] for c in codes if c in by}
 
 
 def straight_chunks(spec: CountrySpec, codes: List[str]) -> Dict[str, gpd.GeoDataFrame]:
